@@ -117,9 +117,9 @@ const Projects = () => {
                 </div>
 
                 {/* Overlay completo al hacer hover */}
-                <div className="hidden md:flex absolute inset-0 bg-[#1e242d]/92 backdrop-blur-sm flex-col justify-end p-6 z-20 opacity-0 group-hover:opacity-100 translate-y-3 group-hover:translate-y-0 transition-all duration-500">
+                <div className="hidden md:flex absolute inset-0 bg-[#1e242d]/94 backdrop-blur-md flex-col justify-end p-6 z-20 opacity-0 group-hover:opacity-100 translate-y-3 group-hover:translate-y-0 transition-all duration-500">
                   <h3 className="font-bold text-2xl text-[#39CEAF] mb-4">{project.title}</h3>
-                  <p className="text-gray-300 text-sm mb-4 leading-relaxed">{project.description}</p>
+                  <p className="text-white/90 text-sm mb-4 leading-relaxed">{project.description}</p>
                   <div className="flex gap-2 mb-4 flex-wrap">
                     {project.tags.map((tag, i) => (
                       <span key={i} className="text-xs font-mono bg-[#39CEAF]/10 text-[#39CEAF] px-3 py-1 rounded-full border border-[#39CEAF]/20">
@@ -146,7 +146,7 @@ const Projects = () => {
                     <div className="absolute inset-0 bg-gradient-to-t from-[#1e242d] via-[#1e242d]/50 to-transparent pointer-events-none" />
                   )}
                   {isExpanded && (
-                    <div className="absolute inset-0 bg-[#1e242d]/88 backdrop-blur-sm pointer-events-none" />
+                    <div className="absolute inset-0 bg-[#1e242d]/95 backdrop-blur-md pointer-events-none" />
                   )}
 
                   <div className="relative flex justify-between items-center w-full">
@@ -160,7 +160,7 @@ const Projects = () => {
 
                   {isExpanded && (
                     <div className="relative mt-3 flex flex-col">
-                      <p className="text-gray-300 text-sm mb-4 leading-relaxed">{project.description}</p>
+                      <p className="text-white/90 text-sm mb-4 leading-relaxed">{project.description}</p>
                       <div className="flex gap-2 mb-4 flex-wrap">
                         {project.tags.map((tag, i) => (
                           <span key={i} className="text-xs font-mono bg-[#39CEAF]/10 text-[#39CEAF] px-3 py-1 rounded-full border border-[#39CEAF]/20">
