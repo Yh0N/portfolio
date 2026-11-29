@@ -1,5 +1,6 @@
 "use client";
 
+import dynamic from 'next/dynamic';
 import About from '../components/About';
 import Contact from '../components/Contact';
 import Experience from '../components/Experience';
@@ -8,6 +9,8 @@ import Interests from '../components/Interests';
 import MainframeHero from '../components/MainframeHero';
 import Navbar from '../components/Navbar';
 import Projects from '../components/Projects';
+
+const Duck3DViewer = dynamic(() => import('../components/Duck3DViewer'), { ssr: false });
 
 export default function Page() {
   return (
@@ -18,7 +21,23 @@ export default function Page() {
       <Projects />
       <Experience />
       <Interests />
+      
+      {/* Sección del modelo 3D generado en Blender */}
+      <section className="py-20 px-6 max-w-5xl mx-auto">
+        <header className="mb-10 text-center">
+          <h2 className="text-4xl md:text-5xl font-extrabold text-white tracking-tight uppercase mb-3">
+            PERSONAJE 3D <span className="text-[#E04902]">INTERACTIVO</span>
+          </h2>
+          <div className="h-1 w-20 bg-[#E04902] rounded-full mx-auto mb-4"></div>
+          <p className="text-[#A1A1AA] text-base max-w-lg mx-auto">
+            Modelado paramétricamente en Blender 4.5 y renderizado con Three.js a 60 FPS.
+          </p>
+        </header>
+        <Duck3DViewer />
+      </section>
+
       <Contact />
+
       <section id="mainframe-hero" className="w-full">
         <MainframeHero />
       </section>
