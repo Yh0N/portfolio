@@ -41,7 +41,6 @@ const Contact = () => {
   };
 
   useEffect(() => {
-    // Parallax mouse movement for the floating icons
     const handleMouseMove = (e: MouseEvent) => {
       const icons = document.querySelectorAll('.animate-float');
       const moveX = (e.clientX - window.innerWidth / 2) * 0.01;
@@ -79,33 +78,31 @@ const Contact = () => {
         .glass-card-contact:hover {
             border-color: rgba(224, 73, 2, 0.4);
         }
-            border-color: #39CEAF;
-            box-shadow: 0 0 20px rgba(57, 206, 175, 0.2);
-            transform: translateY(-4px);
-        }
       `}</style>
 
-      <div className="max-w-7xl mx-auto px-6 relative z-10 flex flex-col justify-center">
-        <header className="mb-12 text-center md:text-left relative">
-          <h2 className="text-4xl md:text-6xl font-extrabold text-[#39CEAF] tracking-tighter mb-4 uppercase">
-            Contáctame
+      <div className="max-w-7xl mx-auto px-6 relative z-10">
+        
+        {/* Header */}
+        <div className="text-center md:text-left mb-16">
+          <h2 className="text-4xl md:text-6xl font-extrabold text-white tracking-tight mb-4 uppercase">
+            Ponte en <span className="text-[#E04902]">Contacto</span>
           </h2>
-          <div className="h-1 w-24 bg-[#39CEAF] rounded-full shadow-[0_0_10px_#39CEAF] mb-6 md:mx-0 mx-auto"></div>
-          <p className="text-lg text-gray-300 max-w-2xl">
-            Envíame un mensaje y construyamos el futuro juntos. Ya sea para un proyecto nuevo, una consulta o simplemente para saludar.
+          <div className="h-1 w-20 bg-[#E04902] rounded-full shadow-[0_0_12px_#E04902] mb-6 md:mx-0 mx-auto"></div>
+          <p className="text-lg text-[#A1A1AA] max-w-xl">
+            ¿Tienes un proyecto en mente o simplemente quieres saludar? Déjame un mensaje y te responderé lo antes posible.
           </p>
-        </header>
+        </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-stretch mb-16">
-          {/* Contact Form Section */}
-          <section className="lg:col-span-5 order-2 lg:order-1 flex">
-            <div className="w-full bg-[#222831]/90 p-6 md:p-8 rounded-2xl shadow-[0_10px_40px_rgba(0,0,0,0.3)] border border-gray-700/50 flex flex-col justify-center backdrop-blur-sm relative overflow-hidden">
-              {/* Subtle top edge highlight */}
-              <div className="absolute top-0 left-0 right-0 h-[1px] bg-gradient-to-r from-transparent via-[#39CEAF]/50 to-transparent"></div>
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-start">
+          
+          {/* Form Section */}
+          <div className="lg:col-span-7 w-full">
+            <div className="w-full bg-[#18181B] p-8 md:p-10 rounded-3xl shadow-2xl border border-[#27272A] hover:border-[#E04902]/30 transition-all duration-300 flex flex-col justify-center relative overflow-hidden">
+              <div className="absolute top-0 left-0 right-0 h-[1px] bg-gradient-to-r from-transparent via-[#E04902]/40 to-transparent"></div>
               
-              <form onSubmit={handleSubmit} className="flex flex-col gap-6 relative z-10">
+              <form onSubmit={handleSubmit} className="flex flex-col gap-6">
                 <div className="flex flex-col gap-2 group relative">
-                  <label className="text-sm font-semibold text-gray-400 px-1 transition-colors group-focus-within:text-[#39CEAF]">Nombre</label>
+                  <label className="text-sm font-semibold text-gray-400 px-1 transition-colors group-focus-within:text-[#E04902]">Nombre</label>
                   <input 
                     type="text" 
                     required
@@ -150,7 +147,7 @@ const Contact = () => {
                 </div>
                 <button 
                   type="submit" 
-                  className="bg-[#E04902] hover:bg-[#FF5E14] text-white font-bold text-lg py-3 mt-2 rounded-xl shadow-lg shadow-[#E04902]/25 hover:shadow-[#E04902]/40 hover:-translate-y-0.5 transition-all flex items-center justify-center gap-2 cursor-pointer"
+                  className="bg-[#E04902] hover:bg-[#FF5E14] text-white font-bold text-lg py-3.5 mt-2 rounded-xl shadow-lg shadow-[#E04902]/25 hover:shadow-[#E04902]/40 hover:-translate-y-0.5 transition-all flex items-center justify-center gap-2 cursor-pointer"
                 >
                   Enviar Mensaje
                 </button>
@@ -158,107 +155,112 @@ const Contact = () => {
                 {error && <p className="text-red-400 text-center text-sm font-medium bg-red-400/10 py-2 rounded-md">{error}</p>}
               </form>
             </div>
-          </section>
+          </div>
 
-          {/* Organic Social Layout Section */}
-          <section className="lg:col-span-7 h-[500px] md:h-[auto] relative order-1 lg:order-2 flex">
-            <div className="w-full h-full bg-[#0d131f] rounded-2xl shadow-[0_10px_40px_rgba(0,0,0,0.5)] border border-gray-700/50 relative overflow-hidden min-h-[500px] backdrop-blur-sm">
-              {/* Subtle top edge highlight */}
-              <div className="absolute top-0 left-0 right-0 h-[1px] bg-gradient-to-r from-transparent via-[#39CEAF]/30 to-transparent"></div>
+          {/* Interactive Solar-System Floating Icons */}
+          <div className="lg:col-span-5 w-full flex flex-col items-center">
+            <div className="w-full h-[480px] bg-[#18181B] rounded-3xl border border-[#27272A] p-6 relative flex items-center justify-center overflow-hidden shadow-2xl">
+              <div className="absolute top-0 left-0 right-0 h-[1px] bg-gradient-to-r from-transparent via-[#E04902]/30 to-transparent"></div>
               
-              {/* Decorative Grid Pattern */}
-              <div className="absolute inset-0 opacity-10 pointer-events-none" style={{ backgroundImage: 'radial-gradient(circle, #39CEAF 1.5px, transparent 1.5px)', backgroundSize: '30px 30px' }}></div>
+              {/* Subtle background tech grid */}
+              <div className="absolute inset-0 opacity-5 pointer-events-none" style={{ backgroundImage: 'radial-gradient(circle, #E04902 1.5px, transparent 1.5px)', backgroundSize: '30px 30px' }}></div>
               
-              {/* Central Glowing Orb */}
-              <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[300px] h-[300px] rounded-full bg-[#39CEAF]/5 blur-[80px] pointer-events-none"></div>
+              {/* Soft Center Glow */}
+              <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[300px] h-[300px] rounded-full bg-[#E04902]/5 blur-[80px] pointer-events-none"></div>
 
-              {/* Floating Icons — all larger and properly spaced */}
+              {/* Floating Social Icons */}
+              <div className="relative w-full h-full">
+                
+                {/* Github */}
+                <a href="https://github.com/Yh0N" target="_blank" rel="noopener noreferrer" 
+                   className="animate-float float-keyframe absolute top-12 left-12 p-4 rounded-2xl glass-card-contact transition-all duration-300 hover:scale-125 group cursor-pointer shadow-lg"
+                   style={{ animationDelay: '0s' }}>
+                  <FaGithub className="text-[#E04902] text-4xl opacity-80 group-hover:opacity-100 transition-opacity" />
+                  <span className="absolute -bottom-7 left-1/2 -translate-x-1/2 text-xs font-mono text-[#E04902] opacity-0 group-hover:opacity-100 transition-all transform translate-y-2 group-hover:translate-y-0 bg-[#121214] px-3 py-1 rounded-full border border-[#E04902]/30 whitespace-nowrap">GITHUB</span>
+                </a>
 
-              {/* Github — top left */}
-              <a href="https://github.com/Yh0N" target="_blank" rel="noopener noreferrer" className="absolute top-[8%] left-[12%] float-keyframe animate-float group cursor-pointer" style={{ animationDelay: '0s' }}>
-                <div className="glass-card-contact w-24 h-24 md:w-32 md:h-32 rounded-full flex items-center justify-center -rotate-12 group-hover:scale-110 transition-transform shadow-xl">
-                  <FaGithub className="text-[#39CEAF] text-5xl md:text-6xl opacity-80 group-hover:opacity-100 transition-opacity" />
+                {/* Gmail */}
+                <a href="mailto:fredymoran170@gmail.com" 
+                   className="animate-float float-keyframe absolute top-16 right-16 p-4 rounded-2xl glass-card-contact transition-all duration-300 hover:scale-125 group cursor-pointer shadow-lg"
+                   style={{ animationDelay: '1s' }}>
+                  <SiGmail className="text-[#E04902] text-4xl opacity-80 group-hover:opacity-100 transition-opacity" />
+                  <span className="absolute -bottom-7 left-1/2 -translate-x-1/2 text-xs font-mono text-[#E04902] opacity-0 group-hover:opacity-100 transition-all transform translate-y-2 group-hover:translate-y-0 bg-[#121214] px-3 py-1 rounded-full border border-[#E04902]/30 whitespace-nowrap">GMAIL</span>
+                </a>
+
+                {/* Whatsapp */}
+                <a href="https://api.whatsapp.com/send?phone=573133857361" target="_blank" rel="noopener noreferrer" 
+                   className="animate-float float-keyframe absolute top-1/2 left-8 -translate-y-1/2 p-3.5 rounded-2xl glass-card-contact transition-all duration-300 hover:scale-125 group cursor-pointer shadow-lg"
+                   style={{ animationDelay: '2s' }}>
+                  <FaWhatsapp className="text-[#E04902] text-3xl opacity-80 group-hover:opacity-100 transition-opacity" />
+                  <span className="absolute -bottom-7 left-1/2 -translate-x-1/2 text-xs font-mono text-[#E04902] opacity-0 group-hover:opacity-100 transition-all transform translate-y-2 group-hover:translate-y-0 bg-[#121214] px-3 py-1 rounded-full border border-[#E04902]/30 whitespace-nowrap">WHATSAPP</span>
+                </a>
+
+                {/* Instagram */}
+                <a href="https://www.instagram.com/jhoxn_mx/" target="_blank" rel="noopener noreferrer" 
+                   className="animate-float float-keyframe absolute top-1/2 right-10 -translate-y-1/2 p-3.5 rounded-2xl glass-card-contact transition-all duration-300 hover:scale-125 group cursor-pointer shadow-lg"
+                   style={{ animationDelay: '1.5s' }}>
+                  <FiInstagram className="text-[#E04902] text-3xl opacity-80 group-hover:opacity-100 transition-opacity" />
+                  <span className="absolute -bottom-7 left-1/2 -translate-x-1/2 text-xs font-mono text-[#E04902] opacity-0 group-hover:opacity-100 transition-all transform translate-y-2 group-hover:translate-y-0 bg-[#121214] px-3 py-1 rounded-full border border-[#E04902]/30 whitespace-nowrap">INSTAGRAM</span>
+                </a>
+
+                {/* X */}
+                <a href="https://twitter.com/" target="_blank" rel="noopener noreferrer" 
+                   className="animate-float float-keyframe absolute bottom-16 left-24 p-3.5 rounded-2xl glass-card-contact transition-all duration-300 hover:scale-125 group cursor-pointer shadow-lg"
+                   style={{ animationDelay: '3s' }}>
+                  <FaXTwitter className="text-[#E04902] text-3xl opacity-80 group-hover:opacity-100 transition-opacity" />
+                  <span className="absolute -bottom-7 left-1/2 -translate-x-1/2 text-xs font-mono text-[#E04902] opacity-0 group-hover:opacity-100 transition-all transform translate-y-2 group-hover:translate-y-0 bg-[#121214] px-3 py-1 rounded-full border border-[#E04902]/30 whitespace-nowrap">X</span>
+                </a>
+
+                {/* Facebook */}
+                <a href="https://www.facebook.com/profile.php?id=100025983790514" target="_blank" rel="noopener noreferrer" 
+                   className="animate-float float-keyframe absolute bottom-14 right-20 p-3.5 rounded-2xl glass-card-contact transition-all duration-300 hover:scale-125 group cursor-pointer shadow-lg"
+                   style={{ animationDelay: '2.5s' }}>
+                  <FaFacebookF className="text-[#E04902] text-3xl opacity-80 group-hover:opacity-100 transition-opacity" />
+                  <span className="absolute -bottom-7 left-1/2 -translate-x-1/2 text-xs font-mono text-[#E04902] opacity-0 group-hover:opacity-100 transition-all transform translate-y-2 group-hover:translate-y-0 bg-[#121214] px-3 py-1 rounded-full border border-[#E04902]/30 whitespace-nowrap">FACEBOOK</span>
+                </a>
+
+                {/* Colombia */}
+                <div className="animate-float float-keyframe absolute top-4 left-1/2 -translate-x-1/2 p-3 rounded-2xl glass-card-contact transition-all duration-300 hover:scale-125 group cursor-pointer shadow-lg"
+                     style={{ animationDelay: '0.5s' }}>
+                  <IoLocationSharp className="text-[#E04902] text-3xl opacity-80 group-hover:opacity-100 transition-opacity" />
+                  <span className="absolute -bottom-7 left-1/2 -translate-x-1/2 text-xs font-mono text-[#E04902] opacity-0 group-hover:opacity-100 transition-all transform translate-y-2 group-hover:translate-y-0 bg-[#121214] px-3 py-1 rounded-full border border-[#E04902]/30 whitespace-nowrap">COLOMBIA</span>
                 </div>
-                <span className="absolute -bottom-7 left-1/2 -translate-x-1/2 text-xs font-mono text-[#39CEAF] opacity-0 group-hover:opacity-100 transition-all transform translate-y-2 group-hover:translate-y-0 bg-[#222831] px-3 py-1 rounded-full border border-[#39CEAF]/30 whitespace-nowrap">GITHUB</span>
-              </a>
 
-              {/* Gmail — top right, big focal icon */}
-              <a href="mailto:jhon123moran21@gmail.com?subject=Hola%20Jhon%2C%20me%20interesa%20contactarte&body=Hola%20Jhon%2C%20te%20escribo%20porque..." className="absolute top-[6%] right-[10%] float-keyframe animate-float group cursor-pointer" style={{ animationDelay: '0.8s' }}>
-                <div className="glass-card-contact w-28 h-28 md:w-36 md:h-36 rounded-3xl flex items-center justify-center rotate-12 group-hover:scale-110 transition-transform shadow-xl">
-                  <SiGmail className="text-[#39CEAF] text-5xl md:text-6xl opacity-80 group-hover:opacity-100 transition-opacity" />
-                </div>
-                <span className="absolute -bottom-7 left-1/2 -translate-x-1/2 text-xs font-mono text-[#39CEAF] opacity-0 group-hover:opacity-100 transition-all transform translate-y-2 group-hover:translate-y-0 bg-[#222831] px-3 py-1 rounded-full border border-[#39CEAF]/30 whitespace-nowrap">GMAIL</span>
-              </a>
+                {/* Phone */}
+                <a href="tel:+573059836050" 
+                   className="animate-float float-keyframe absolute bottom-4 left-1/2 -translate-x-1/2 p-3 rounded-2xl glass-card-contact transition-all duration-300 hover:scale-125 group cursor-pointer shadow-lg"
+                   style={{ animationDelay: '1.2s' }}>
+                  <FaPhoneAlt className="text-[#E04902] text-2xl opacity-80 group-hover:opacity-100 transition-opacity" />
+                  <span className="absolute -bottom-7 left-1/2 -translate-x-1/2 text-xs font-mono text-[#E04902] opacity-0 group-hover:opacity-100 transition-all transform translate-y-2 group-hover:translate-y-0 bg-[#121214] px-3 py-1 rounded-full border border-[#E04902]/30 whitespace-nowrap">+57 305 9836050</span>
+                </a>
 
-              {/* WhatsApp — left center */}
-              <a href="https://wa.link/p56tuv" target="_blank" rel="noopener noreferrer" className="absolute top-[42%] left-[5%] float-keyframe animate-float group cursor-pointer" style={{ animationDelay: '0.5s' }}>
-                <div className="glass-card-contact w-20 h-20 md:w-28 md:h-28 rounded-[22px] flex items-center justify-center rotate-12 group-hover:scale-110 transition-transform shadow-xl">
-                  <FaWhatsapp className="text-[#39CEAF] text-4xl md:text-5xl opacity-80 group-hover:opacity-100 transition-opacity" />
-                </div>
-                <span className="absolute -bottom-7 left-1/2 -translate-x-1/2 text-xs font-mono text-[#39CEAF] opacity-0 group-hover:opacity-100 transition-all transform translate-y-2 group-hover:translate-y-0 bg-[#222831] px-3 py-1 rounded-full border border-[#39CEAF]/30 whitespace-nowrap">WHATSAPP</span>
-              </a>
-
-              {/* Instagram — center */}
-              <a href="https://www.instagram.com/jhoxn_mx/" target="_blank" rel="noopener noreferrer" className="absolute top-[38%] left-[38%] float-keyframe animate-float group cursor-pointer" style={{ animationDelay: '1.5s' }}>
-                <div className="glass-card-contact w-20 h-20 md:w-28 md:h-28 rounded-2xl flex items-center justify-center rotate-6 group-hover:scale-110 transition-transform shadow-xl">
-                  <FiInstagram className="text-[#39CEAF] text-4xl md:text-5xl opacity-80 group-hover:opacity-100 transition-opacity" />
-                </div>
-                <span className="absolute -bottom-7 left-1/2 -translate-x-1/2 text-xs font-mono text-[#39CEAF] opacity-0 group-hover:opacity-100 transition-all transform translate-y-2 group-hover:translate-y-0 bg-[#222831] px-3 py-1 rounded-full border border-[#39CEAF]/30 whitespace-nowrap">INSTAGRAM</span>
-              </a>
-
-              {/* X (Twitter) — right center */}
-              <a href="https://x.com/Jhon09878611" target="_blank" rel="noopener noreferrer" className="absolute top-[40%] right-[8%] float-keyframe animate-float group cursor-pointer" style={{ animationDelay: '1.2s' }}>
-                <div className="glass-card-contact w-18 h-18 md:w-24 md:h-24 p-5 rounded-2xl flex items-center justify-center -rotate-6 group-hover:scale-110 transition-transform shadow-xl">
-                  <FaXTwitter className="text-[#39CEAF] text-4xl md:text-5xl opacity-80 group-hover:opacity-100 transition-opacity" />
-                </div>
-                <span className="absolute -bottom-7 left-1/2 -translate-x-1/2 text-xs font-mono text-[#39CEAF] opacity-0 group-hover:opacity-100 transition-all transform translate-y-2 group-hover:translate-y-0 bg-[#222831] px-3 py-1 rounded-full border border-[#39CEAF]/30 whitespace-nowrap">X</span>
-              </a>
-
-              {/* Facebook — bottom center */}
-              <a href="https://www.facebook.com/jhon.moran.7169709/?locale=es_LA" target="_blank" rel="noopener noreferrer" className="absolute bottom-[8%] left-[40%] float-keyframe animate-float group cursor-pointer" style={{ animationDelay: '2.7s' }}>
-                <div className="glass-card-contact w-20 h-20 md:w-26 md:h-26 p-5 rounded-full flex items-center justify-center -rotate-12 group-hover:scale-110 transition-transform shadow-xl">
-                  <FaFacebookF className="text-[#39CEAF] text-4xl md:text-5xl opacity-80 group-hover:opacity-100 transition-opacity" />
-                </div>
-                <span className="absolute -bottom-7 left-1/2 -translate-x-1/2 text-xs font-mono text-[#39CEAF] opacity-0 group-hover:opacity-100 transition-all transform translate-y-2 group-hover:translate-y-0 bg-[#222831] px-3 py-1 rounded-full border border-[#39CEAF]/30 whitespace-nowrap">FACEBOOK</span>
-              </a>
-
-              {/* Location — bottom left */}
-              <div className="absolute bottom-[12%] left-[8%] float-keyframe animate-float group" style={{ animationDelay: '3s' }}>
-                <div className="glass-card-contact w-16 h-16 md:w-20 md:h-20 rounded-2xl flex items-center justify-center rotate-6 group-hover:scale-110 transition-transform shadow-xl">
-                  <IoLocationSharp className="text-[#39CEAF] text-3xl md:text-4xl opacity-80 group-hover:opacity-100 transition-opacity" />
-                </div>
-                <span className="absolute -bottom-7 left-1/2 -translate-x-1/2 text-xs font-mono text-[#39CEAF] opacity-0 group-hover:opacity-100 transition-all transform translate-y-2 group-hover:translate-y-0 bg-[#222831] px-3 py-1 rounded-full border border-[#39CEAF]/30 whitespace-nowrap">COLOMBIA</span>
               </div>
-
-              {/* Phone — bottom right */}
-              <a href="tel:+573059836050" className="absolute bottom-[15%] right-[10%] float-keyframe animate-float group cursor-pointer" style={{ animationDelay: '2.2s' }}>
-                <div className="glass-card-contact w-16 h-16 md:w-20 md:h-20 rounded-full flex items-center justify-center -rotate-6 group-hover:scale-110 transition-transform shadow-xl">
-                  <FaPhoneAlt className="text-[#39CEAF] text-3xl md:text-4xl opacity-80 group-hover:opacity-100 transition-opacity" />
-                </div>
-                <span className="absolute -bottom-7 left-1/2 -translate-x-1/2 text-xs font-mono text-[#39CEAF] opacity-0 group-hover:opacity-100 transition-all transform translate-y-2 group-hover:translate-y-0 bg-[#222831] px-3 py-1 rounded-full border border-[#39CEAF]/30 whitespace-nowrap">+57 305 9836050</span>
-              </a>
             </div>
-          </section>
+          </div>
+
         </div>
 
-        {/* Secondary Information / Meta */}
-        <section className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-16">
-          <div className="bg-[#222831] border border-gray-700/50 p-8 rounded-2xl text-center transition-all duration-300 hover:-translate-y-2 hover:border-[#39CEAF] hover:shadow-[0_10px_30px_rgba(57,206,175,0.15)] group">
-            <IoLocationSharp className="text-[#39CEAF] text-4xl mb-4 mx-auto group-hover:scale-110 transition-transform" />
-            <h3 className="text-xl font-bold mb-2 text-white">Ubicación</h3>
-            <p className="text-gray-400">Pasto - Colombia</p>
+        {/* Bottom Quick Contact Cards */}
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mt-16">
+          <div className="bg-[#18181B] border border-[#27272A] p-8 rounded-2xl text-center transition-all duration-300 hover:-translate-y-1 hover:border-[#E04902] hover:shadow-[0_10px_30px_rgba(224,73,2,0.12)] group">
+            <IoLocationSharp className="text-[#E04902] text-4xl mb-4 mx-auto group-hover:scale-110 transition-transform" />
+            <h3 className="font-bold text-white text-lg mb-1">Ubicación</h3>
+            <p className="text-[#A1A1AA] text-sm">Pasto, Nariño, Colombia</p>
           </div>
-          <div className="bg-[#222831] border border-gray-700/50 p-8 rounded-2xl text-center transition-all duration-300 hover:-translate-y-2 hover:border-[#39CEAF] hover:shadow-[0_10px_30px_rgba(57,206,175,0.15)] group">
-            <FiInstagram className="text-[#39CEAF] text-4xl mb-4 mx-auto group-hover:scale-110 transition-transform" />
-            <h3 className="text-xl font-bold mb-2 text-white">Disponibilidad</h3>
-            <p className="text-gray-400">Actualmente aceptando nuevos proyectos y colaboraciones.</p>
+
+          <div className="bg-[#18181B] border border-[#27272A] p-8 rounded-2xl text-center transition-all duration-300 hover:-translate-y-1 hover:border-[#E04902] hover:shadow-[0_10px_30px_rgba(224,73,2,0.12)] group">
+            <FiInstagram className="text-[#E04902] text-4xl mb-4 mx-auto group-hover:scale-110 transition-transform" />
+            <h3 className="font-bold text-white text-lg mb-1">Instagram</h3>
+            <p className="text-[#A1A1AA] text-sm">@jhoxn_mx</p>
           </div>
-          <div className="bg-[#222831] border border-gray-700/50 p-8 rounded-2xl text-center transition-all duration-300 hover:-translate-y-2 hover:border-[#39CEAF] hover:shadow-[0_10px_30px_rgba(57,206,175,0.15)] group">
-            <FaGithub className="text-[#39CEAF] text-4xl mb-4 mx-auto group-hover:scale-110 transition-transform" />
-            <h3 className="text-xl font-bold mb-2 text-white">Garantía</h3>
-            <p className="text-gray-400">Código limpio, escalable y con una arquitectura de primer nivel.</p>
+
+          <div className="bg-[#18181B] border border-[#27272A] p-8 rounded-2xl text-center transition-all duration-300 hover:-translate-y-1 hover:border-[#E04902] hover:shadow-[0_10px_30px_rgba(224,73,2,0.12)] group">
+            <FaGithub className="text-[#E04902] text-4xl mb-4 mx-auto group-hover:scale-110 transition-transform" />
+            <h3 className="font-bold text-white text-lg mb-1">GitHub</h3>
+            <p className="text-[#A1A1AA] text-sm">github.com/Yh0N</p>
           </div>
-        </section>
+        </div>
+
       </div>
     </section>
   );
