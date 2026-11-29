@@ -58,10 +58,10 @@ const Contact = () => {
   }, []);
 
   return (
-    <section id="contact" className="w-full min-h-screen pt-20 pb-20 bg-[#323C48] text-gray-200 overflow-hidden relative">
+    <section id="contact" className="w-full min-h-screen pt-24 pb-24 bg-[#121214] text-gray-200 overflow-hidden relative">
       {/* Background Ambient Glows */}
-      <div className="absolute top-40 -left-40 w-[600px] h-[600px] rounded-full bg-[#39CEAF]/5 blur-[120px] pointer-events-none" />
-      <div className="absolute bottom-20 -right-40 w-[600px] h-[600px] rounded-full bg-[#39CEAF]/5 blur-[120px] pointer-events-none" />
+      <div className="absolute top-40 -left-40 w-[600px] h-[600px] rounded-full bg-[#E04902]/5 blur-[150px] pointer-events-none" />
+      <div className="absolute bottom-20 -right-40 w-[600px] h-[600px] rounded-full bg-[#E04902]/5 blur-[150px] pointer-events-none" />
 
       <style>{`
         @keyframes float-anim {
@@ -73,11 +73,12 @@ const Contact = () => {
             animation: float-anim 6s ease-in-out infinite;
         }
         .glass-card-contact {
-            background: rgba(34, 40, 49, 0.8);
-            backdrop-filter: blur(12px);
-            border: 1px solid rgba(255, 255, 255, 0.1);
+            background: #18181B;
+            border: 1px solid #27272A;
         }
         .glass-card-contact:hover {
+            border-color: rgba(224, 73, 2, 0.4);
+        }
             border-color: #39CEAF;
             box-shadow: 0 0 20px rgba(57, 206, 175, 0.2);
             transform: translateY(-4px);
@@ -111,49 +112,49 @@ const Contact = () => {
                     value={name}
                     onChange={(e) => setName(e.target.value)}
                     placeholder="¿Cómo te llamas?" 
-                    className="w-full bg-[#181d24] border border-gray-700/50 rounded-xl px-5 py-3.5 text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-[#39CEAF]/30 focus:border-[#39CEAF] transition-all duration-300 shadow-[inset_0_2px_4px_rgba(0,0,0,0.2)] hover:border-gray-500/50" 
+                    className="w-full bg-[#121214] border border-[#27272A] rounded-xl px-5 py-3.5 text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-[#E04902]/30 focus:border-[#E04902] transition-all duration-300 hover:border-gray-600" 
                   />
                 </div>
                 <div className="flex flex-col gap-2 group relative">
-                  <label className="text-sm font-semibold text-gray-400 px-1 transition-colors group-focus-within:text-[#39CEAF]">Email</label>
+                  <label className="text-sm font-semibold text-gray-400 px-1 transition-colors group-focus-within:text-[#E04902]">Email</label>
                   <input 
                     type="email" 
                     required
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder="tu@correo.com" 
-                    className="w-full bg-[#181d24] border border-gray-700/50 rounded-xl px-5 py-3.5 text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-[#39CEAF]/30 focus:border-[#39CEAF] transition-all duration-300 shadow-[inset_0_2px_4px_rgba(0,0,0,0.2)] hover:border-gray-500/50" 
+                    className="w-full bg-[#121214] border border-[#27272A] rounded-xl px-5 py-3.5 text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-[#E04902]/30 focus:border-[#E04902] transition-all duration-300 hover:border-gray-600" 
                   />
                 </div>
                 <div className="flex flex-col gap-2 group relative">
-                  <label className="text-sm font-semibold text-gray-400 px-1 transition-colors group-focus-within:text-[#39CEAF]">Asunto</label>
+                  <label className="text-sm font-semibold text-gray-400 px-1 transition-colors group-focus-within:text-[#E04902]">Asunto</label>
                   <input 
                     type="text" 
                     required
                     value={subject}
                     onChange={(e) => setSubject(e.target.value)}
                     placeholder="¿De qué trata tu mensaje?" 
-                    className="w-full bg-[#181d24] border border-gray-700/50 rounded-xl px-5 py-3.5 text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-[#39CEAF]/30 focus:border-[#39CEAF] transition-all duration-300 shadow-[inset_0_2px_4px_rgba(0,0,0,0.2)] hover:border-gray-500/50" 
+                    className="w-full bg-[#121214] border border-[#27272A] rounded-xl px-5 py-3.5 text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-[#E04902]/30 focus:border-[#E04902] transition-all duration-300 hover:border-gray-600" 
                   />
                 </div>
                 <div className="flex flex-col gap-2 group relative">
-                  <label className="text-sm font-semibold text-gray-400 px-1 transition-colors group-focus-within:text-[#39CEAF]">Mensaje</label>
+                  <label className="text-sm font-semibold text-gray-400 px-1 transition-colors group-focus-within:text-[#E04902]">Mensaje</label>
                   <textarea 
                     required
                     value={message}
                     onChange={(e) => setMessage(e.target.value)}
                     placeholder="Escribe tu idea aquí... ¡Hablemos!" 
                     rows={4} 
-                    className="w-full bg-[#181d24] border border-gray-700/50 rounded-xl px-5 py-3.5 text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-[#39CEAF]/30 focus:border-[#39CEAF] transition-all duration-300 shadow-[inset_0_2px_4px_rgba(0,0,0,0.2)] hover:border-gray-500/50 resize-none"
+                    className="w-full bg-[#121214] border border-[#27272A] rounded-xl px-5 py-3.5 text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-[#E04902]/30 focus:border-[#E04902] transition-all duration-300 hover:border-gray-600 resize-none"
                   ></textarea>
                 </div>
                 <button 
                   type="submit" 
-                  className="bg-gradient-to-r from-[#39CEAF] to-[#2BA88D] text-[#002113] font-bold text-lg py-3 mt-2 rounded-xl shadow-[0_4px_15px_rgba(57,206,175,0.3)] hover:shadow-[0_8px_30px_rgba(57,206,175,0.5)] hover:-translate-y-1 transition-all flex items-center justify-center gap-2"
+                  className="bg-[#E04902] hover:bg-[#FF5E14] text-white font-bold text-lg py-3 mt-2 rounded-xl shadow-lg shadow-[#E04902]/25 hover:shadow-[#E04902]/40 hover:-translate-y-0.5 transition-all flex items-center justify-center gap-2 cursor-pointer"
                 >
                   Enviar Mensaje
                 </button>
-                {isSent && <p className="text-[#39CEAF] text-center text-sm font-medium bg-[#39CEAF]/10 py-2 rounded-md">¡Mensaje enviado con éxito!</p>}
+                {isSent && <p className="text-[#E04902] text-center text-sm font-medium bg-[#E04902]/10 py-2 rounded-md">¡Mensaje enviado con éxito!</p>}
                 {error && <p className="text-red-400 text-center text-sm font-medium bg-red-400/10 py-2 rounded-md">{error}</p>}
               </form>
             </div>

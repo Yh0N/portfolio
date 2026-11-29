@@ -13,9 +13,9 @@ import { VscAzure } from "react-icons/vsc";
 
 const Marquee = dynamic(() => import("react-fast-marquee"), { ssr: false });
 
-const ACCENT = "#39ceaf";
-const CARD_BG = "rgba(34,40,49,0.65)";
-const BORDER_DEFAULT = "rgba(57,206,175,0.15)";
+const ACCENT = "#E04902";
+const CARD_BG = "#18181B";
+const BORDER_DEFAULT = "#27272A";
 
 const GlassCard = ({
   children,
@@ -108,8 +108,8 @@ const Experience = () => {
   return (
     <section
       id="experience"
-      className="relative py-14 overflow-hidden"
-      style={{ backgroundColor: "#323c48" }}
+      className="relative py-24 overflow-hidden"
+      style={{ backgroundColor: "#121214" }}
     >
       <div
         className="absolute top-1/4 right-10 w-72 h-72 rounded-full blur-[120px] pointer-events-none"
