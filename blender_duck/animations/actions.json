@@ -1,0 +1,91 @@
+{
+  "character": "Streetwear Duck",
+  "generator": "blender_duck/create_duck.py",
+  "blender": "4.5.8 LTS",
+  "fps": 24,
+  "actions": {
+    "LookAround": {
+      "frames": [
+        0,
+        240
+      ],
+      "seconds": 10.0,
+      "loop": true,
+      "description": "Exploracion visual: centro -> izquierda -> centro -> derecha -> centro"
+    },
+    "Idle": {
+      "frames": [
+        0,
+        96
+      ],
+      "seconds": 4.0,
+      "loop": true,
+      "description": "Respiracion y balanceo sutil"
+    },
+    "Walk": {
+      "frames": [
+        0,
+        24
+      ],
+      "seconds": 1.0,
+      "loop": true,
+      "description": "Ciclo de caminata en el sitio"
+    },
+    "Wave": {
+      "frames": [
+        0,
+        72
+      ],
+      "seconds": 3.0,
+      "loop": false,
+      "description": "Saludo con la mano"
+    }
+  },
+  "gaze_controls": {
+    "rig": "Duck_Rig",
+    "custom_properties": {
+      "gaze_yaw": [
+        -1.0,
+        1.0
+      ],
+      "gaze_pitch": [
+        -1.0,
+        1.0
+      ]
+    },
+    "driver_bone": "gaze_ctrl",
+    "three_js": "rotate the 'head' bone (or drive the LookAround clip time) for external gaze control"
+  },
+  "bones": [
+    "root",
+    "hips",
+    "spine",
+    "chest",
+    "neck",
+    "gaze_ctrl",
+    "head",
+    "jaw",
+    "eye.L",
+    "eye.R",
+    "upper_arm.L",
+    "forearm.L",
+    "hand.L",
+    "upper_arm.R",
+    "forearm.R",
+    "hand.R",
+    "thigh.L",
+    "shin.L",
+    "foot.L",
+    "thigh.R",
+    "shin.R",
+    "foot.R"
+  ],
+  "files": {
+    "render_1080p": "C:\\Users\\jhon1\\Desktop\\portafolio\\portfolio\\blender_duck\\renders\\duck_studio_1920x1080.png",
+    "contact_sheet": "C:\\Users\\jhon1\\Desktop\\portafolio\\portfolio\\blender_duck\\animations\\look_around_contact_sheet.png",
+    "preview_video": "C:\\Users\\jhon1\\Desktop\\portafolio\\portfolio\\blender_duck\\animations\\look_around_preview.mp4",
+    "blend": "C:\\Users\\jhon1\\Desktop\\portafolio\\portfolio\\blender_duck\\duck_character.blend",
+    "glb_export": "C:\\Users\\jhon1\\Desktop\\portafolio\\portfolio\\blender_duck\\exports\\streetwear_duck.glb",
+    "glb_model": "C:\\Users\\jhon1\\Desktop\\portafolio\\portfolio\\blender_duck\\models\\duck_character.glb"
+  }
+}

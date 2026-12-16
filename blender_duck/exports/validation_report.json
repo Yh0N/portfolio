@@ -1,0 +1,231 @@
+{
+  "collections": {
+    "ok": true,
+    "detail": {
+      "Duck_Character": {
+        "Head_Face": 67,
+        "Hair_Accessories": 96,
+        "Jacket": 26,
+        "Bandana": 5,
+        "Pants": 25,
+        "Sneakers": 72,
+        "Rig": 1,
+        "Misc": 0
+      },
+      "Studio": [
+        "Studio_Key",
+        "Studio_Fill",
+        "Studio_Rim",
+        "Studio_Top",
+        "Studio_Camera"
+      ]
+    }
+  },
+  "mesh_pieces": {
+    "ok": true,
+    "detail": 291
+  },
+  "all_meshes_have_material": {
+    "ok": true,
+    "detail": []
+  },
+  "all_meshes_rigged": {
+    "ok": true,
+    "detail": []
+  },
+  "glasses_bound_to_head": {
+    "ok": true,
+    "detail": [
+      "Glasses_Rim_L",
+      "Glasses_Lens_L",
+      "Glasses_Hinge_L",
+      "Glasses_Temple_L"
+    ]
+  },
+  "lower_bill_bound_to_jaw": {
+    "ok": true,
+    "detail": null
+  },
+  "eyes_bound_to_eye_bones": {
+    "ok": true,
+    "detail": null
+  },
+  "bones": {
+    "ok": true,
+    "detail": {
+      "count": 22,
+      "bones": [
+        "root",
+        "hips",
+        "spine",
+        "chest",
+        "neck",
+        "gaze_ctrl",
+        "head",
+        "jaw",
+        "eye.L",
+        "eye.R",
+        "upper_arm.L",
+        "forearm.L",
+        "hand.L",
+        "upper_arm.R",
+        "forearm.R",
+        "hand.R",
+        "thigh.L",
+        "shin.L",
+        "foot.L",
+        "thigh.R",
+        "shin.R",
+        "foot.R"
+      ]
+    }
+  },
+  "gaze_controls": {
+    "ok": true,
+    "detail": {
+      "gaze_yaw=+1 -> euler_y": 0.8,
+      "gaze_yaw=-1 -> euler_y": -0.8,
+      "gaze_pitch=+1 -> euler_x": -0.4,
+      "drivers_on_gaze_ctrl": true
+    }
+  },
+  "actions_exist": {
+    "ok": true,
+    "detail": {
+      "Idle": [
+        0.0,
+        96.0
+      ],
+      "LookAround": [
+        0.0,
+        240.0
+      ],
+      "Walk": [
+        0.0,
+        24.0
+      ],
+      "Wave": [
+        0.0,
+        72.0
+      ]
+    }
+  },
+  "look_around_cyclic": {
+    "ok": true,
+    "detail": {
+      "frames": [
+        0.0,
+        240.0
+      ],
+      "seconds": 10.0
+    }
+  },
+  "look_around_body_static": {
+    "ok": true,
+    "detail": {
+      "max_deviation_body_channels": 0.0
+    }
+  },
+  "look_around_head_turns": {
+    "ok": true,
+    "detail": {
+      "left_deg": 33.62,
+      "right_deg": 33.34,
+      "left_turn": "duck's left",
+      "right_turn": "duck's right"
+    }
+  },
+  "render_settings": {
+    "ok": true,
+    "detail": {
+      "resolution": [
+        1920,
+        1080
+      ],
+      "engine": "BLENDER_EEVEE_NEXT",
+      "camera": "Studio_Camera",
+      "lens": 58.0
+    }
+  },
+  "studio_lights": {
+    "ok": true,
+    "detail": [
+      "Studio_Key",
+      "Studio_Fill",
+      "Studio_Rim",
+      "Studio_Top"
+    ]
+  },
+  "studio_has_no_props": {
+    "ok": true,
+    "detail": []
+  },
+  "character_fills_70pct": {
+    "ok": true,
+    "detail": {
+      "fraction": 0.7
+    }
+  },
+  "textures_packed": {
+    "ok": true,
+    "detail": [
+      "T_Bandana",
+      "T_FeatherNormal",
+      "T_FleeceNormal",
+      "T_KnitNormal",
+      "T_LeatherNormal",
+      "T_TwillNormal"
+    ]
+  },
+  "materials_count": {
+    "ok": true,
+    "detail": 37
+  },
+  "deliverable_files": {
+    "ok": true,
+    "detail": {
+      "blend": {
+        "exists": true,
+        "kb": 3628.0
+      },
+      "create_duck.py": {
+        "exists": true,
+        "kb": 10.4
+      },
+      "render_1080p": {
+        "exists": true,
+        "kb": 288.2
+      },
+      "glb_export": {
+        "exists": true,
+        "kb": 7315.3
+      },
+      "glb_model": {
+        "exists": true,
+        "kb": 7315.3
+      },
+      "contact_sheet": {
+        "exists": true,
+        "kb": 209.3
+      },
+      "preview_video": {
+        "exists": true,
+        "kb": 134.4
+      },
+      "actions_json": {
+        "exists": true,
+        "kb": 2.3
+      }
+    }
+  },
+  "preview_video_info": {
+    "duration_frames": 120,
+    "size": [
+      640,
+      360
+    ],
+    "fps": 12.0
+  },
+  "errors": [],
+  "ok": true
+}

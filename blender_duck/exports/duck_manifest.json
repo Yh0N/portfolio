@@ -1,0 +1,134 @@
+{
+  "generator": "create_duck.py",
+  "result": {
+    "textures_dir": "C:\\Users\\jhon1\\Desktop\\portafolio\\portfolio\\blender_duck\\textures",
+    "meshes": 291,
+    "bound_meshes": 291,
+    "bones": [
+      "root",
+      "hips",
+      "spine",
+      "chest",
+      "neck",
+      "gaze_ctrl",
+      "head",
+      "jaw",
+      "eye.L",
+      "eye.R",
+      "upper_arm.L",
+      "forearm.L",
+      "hand.L",
+      "upper_arm.R",
+      "forearm.R",
+      "hand.R",
+      "thigh.L",
+      "shin.L",
+      "foot.L",
+      "thigh.R",
+      "shin.R",
+      "foot.R"
+    ],
+    "actions": {
+      "Idle": {
+        "fcurves": 87,
+        "keyframes": 435,
+        "frame_range": [
+          0.0,
+          96.0
+        ],
+        "duration_s": 4.0
+      },
+      "LookAround": {
+        "fcurves": 87,
+        "keyframes": 1392,
+        "frame_range": [
+          0.0,
+          240.0
+        ],
+        "duration_s": 10.0
+      },
+      "Walk": {
+        "fcurves": 87,
+        "keyframes": 435,
+        "frame_range": [
+          0.0,
+          24.0
+        ],
+        "duration_s": 1.0
+      },
+      "Wave": {
+        "fcurves": 87,
+        "keyframes": 957,
+        "frame_range": [
+          0.0,
+          72.0
+        ],
+        "duration_s": 3.0
+      }
+    },
+    "camera": {
+      "distance": 9.224,
+      "frame_height_fraction": 0.7
+    },
+    "files": {
+      "render_1080p": "C:\\Users\\jhon1\\Desktop\\portafolio\\portfolio\\blender_duck\\renders\\duck_studio_1920x1080.png",
+      "contact_sheet": "C:\\Users\\jhon1\\Desktop\\portafolio\\portfolio\\blender_duck\\animations\\look_around_contact_sheet.png",
+      "preview_video": "C:\\Users\\jhon1\\Desktop\\portafolio\\portfolio\\blender_duck\\animations\\look_around_preview.mp4",
+      "blend": "C:\\Users\\jhon1\\Desktop\\portafolio\\portfolio\\blender_duck\\duck_character.blend",
+      "glb_export": "C:\\Users\\jhon1\\Desktop\\portafolio\\portfolio\\blender_duck\\exports\\streetwear_duck.glb",
+      "glb_model": "C:\\Users\\jhon1\\Desktop\\portafolio\\portfolio\\blender_duck\\models\\duck_character.glb"
+    },
+    "glb": {
+      "file": "C:\\Users\\jhon1\\Desktop\\portafolio\\portfolio\\blender_duck\\exports\\streetwear_duck.glb",
+      "bytes": 7490912,
+      "nodes": 314,
+      "meshes": 291,
+      "materials": 37,
+      "textures": 16,
+      "images": [
+        "T_Bandana",
+        "T_LeatherNormal",
+        "T_FeatherNormal",
+        "T_KnitNormal",
+        "T_FleeceNormal",
+        "T_TwillNormal"
+      ],
+      "skins": 1,
+      "joints": 22,
+      "control_bones": [
+        "chest",
+        "eye.L",
+        "eye.R",
+        "gaze_ctrl",
+        "head",
+        "hips",
+        "jaw",
+        "neck",
+        "root",
+        "spine"
+      ],
+      "animations": [
+        {
+          "name": "Idle",
+          "channels": 66,
+          "duration_s": 4.0
+        },
+        {
+          "name": "LookAround",
+          "channels": 66,
+          "duration_s": 10.0
+        },
+        {
+          "name": "Walk",
+          "channels": 66,
+          "duration_s": 1.0
+        },
+        {
+          "name": "Wave",
+          "channels": 66,
+          "duration_s": 3.0
+        }
+      ]
+    }
+  }
+}
