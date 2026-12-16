@@ -5,7 +5,7 @@ import { Canvas, useFrame } from "@react-three/fiber";
 import { useGLTF, ContactShadows, OrbitControls } from "@react-three/drei";
 import * as THREE from "three";
 
-const MODEL_URL = "/streetwear_duck_v2.glb";
+const MODEL_URL = "/streetwear_duck_v3.glb";
 
 const ANIM_OPTIONS = [
   { id: "Idle", label: "Idle" },
@@ -139,7 +139,7 @@ export default function Duck3DViewer() {
       <Canvas
         flat
         dpr={[1, 2]}
-        camera={{ position: [0.6, 1.45, 5.2], fov: 36 }}
+        camera={{ position: [0.65, 1.5, 5.25], fov: 36 }}
         className="w-full h-full cursor-grab active:cursor-grabbing"
       >
         <ambientLight intensity={1.7} />
@@ -159,7 +159,7 @@ export default function Duck3DViewer() {
         <ContactShadows
           position={[0, 0.001, 0]}
           opacity={0.6}
-          scale={4}
+          scale={4.6}
           blur={2}
           far={2.5}
           color="#000000"
@@ -171,7 +171,7 @@ export default function Duck3DViewer() {
           enablePan={false}
           maxPolarAngle={Math.PI / 2 + 0.08}
           minPolarAngle={Math.PI / 3.1}
-          target={[0, 1.02, 0]}
+          target={[0, 1.08, 0]}
         />
       </Canvas>
     </div>
