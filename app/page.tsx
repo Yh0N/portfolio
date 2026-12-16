@@ -21,8 +21,8 @@ export default function Page() {
       <Projects />
       <Experience />
       <Interests />
-      
-      {/* Sección del modelo 3D generado en Blender */}
+
+      {/* Sección del modelo 3D animado en Blender */}
       <section className="py-20 px-6 max-w-5xl mx-auto">
         <header className="mb-10 text-center">
           <h2 className="text-4xl md:text-5xl font-extrabold text-white tracking-tight uppercase mb-3">
@@ -30,7 +30,7 @@ export default function Page() {
           </h2>
           <div className="h-1 w-20 bg-[#E04902] rounded-full mx-auto mb-4"></div>
           <p className="text-[#A1A1AA] text-base max-w-lg mx-auto">
-            Modelado paramétricamente en Blender 4.5 y renderizado con Three.js a 60 FPS.
+            Pato streetwear modelado, riggeado y animado en Blender 4.5. Elige una animación y mueve el mouse.
           </p>
         </header>
         <Duck3DViewer />
