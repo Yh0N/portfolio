@@ -30,7 +30,7 @@ export default function Page() {
           </h2>
           <div className="h-1 w-20 bg-[#E04902] rounded-full mx-auto mb-4"></div>
           <p className="text-[#A1A1AA] text-base max-w-lg mx-auto">
-            Pato streetwear modelado, riggeado y animado en Blender 4.5. Elige una animación y mueve el mouse.
+            Pato streetwear modelado, riggeado y animado en Blender 4.5: chaqueta polar, 22 huesos y 4 animaciones. Elige una y mueve el mouse.
           </p>
         </header>
         <Duck3DViewer />

@@ -5,9 +5,10 @@ import { Canvas, useFrame } from "@react-three/fiber";
 import { useGLTF, ContactShadows, OrbitControls } from "@react-three/drei";
 import * as THREE from "three";
 
-const MODEL_URL = "/streetwear_duck_v3.glb";
+const MODEL_URL = "/streetwear_duck_v4.glb";
 
 const ANIM_OPTIONS = [
+  { id: "LookAround", label: "Mirar" },
   { id: "Idle", label: "Idle" },
   { id: "Wave", label: "Saludar" },
   { id: "Walk", label: "Caminar" },
@@ -93,7 +94,7 @@ function DuckModel({ anim, seq, onFinished }: DuckModelProps) {
 }
 
 export default function Duck3DViewer() {
-  const [anim, setAnim] = useState<{ name: AnimName; seq: number }>({ name: "Idle", seq: 0 });
+  const [anim, setAnim] = useState<{ name: AnimName; seq: number }>({ name: "LookAround", seq: 0 });
 
   const play = (name: AnimName) => {
     setAnim((prev) => ({ name, seq: prev.seq + 1 }));
@@ -139,7 +140,7 @@ export default function Duck3DViewer() {
       <Canvas
         flat
         dpr={[1, 2]}
-        camera={{ position: [0.65, 1.5, 5.25], fov: 36 }}
+        camera={{ position: [0.68, 1.55, 5.45], fov: 36 }}
         className="w-full h-full cursor-grab active:cursor-grabbing"
       >
         <ambientLight intensity={1.7} />
