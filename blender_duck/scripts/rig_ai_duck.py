@@ -212,30 +212,26 @@ def pointing_left_hand(co):
     y = out[:, 1].copy()
     z = out[:, 2].copy()
     x0, yc, L = 0.392, -0.032, 0.060
-    # ---- middle + lower fingers curl into the palm ----
-    fingers = (x >= 0.386) & (x <= 0.462) & (z > 0.585) & (z < 0.647) & (y > -0.11) & (y < 0.03)
-    zc = 0.621
-    dx = x[fingers] - x0
-    dy = y[fingers] - yc
-    d = np.clip(dx / L, 0.0, 1.25)
-    theta = 2.55 * np.clip(d, 0.0, 1.15) ** 1.25
-    g = 1.0 - 0.55 * np.clip(d, 0.0, 1.0) ** 0.8
-    ct, st = np.cos(theta), np.sin(theta)
-    x[fingers] = x0 + dx * ct + dy * st
-    y[fingers] = yc - dx * st + dy * ct
-    z[fingers] = zc + (z[fingers] - zc) * g
-    # ---- thumb folds across the curled fingers ----
+    # ---- middle + lower fingers: retract them into the knuckles (compact folded stub, no ribbons) ----
+    fingers = (x >= 0.380) & (x <= 0.462) & (z > 0.585) & (z < 0.647) & (y > -0.11) & (y < 0.03)
+    zc = 0.631
+    w = np.clip((x[fingers] - 0.380) / 0.020, 0.0, 1.0)
+    w = w * w * (3.0 - 2.0 * w)                       # smooth blend from the palm
+    x[fingers] = x[fingers] - (x[fingers] - x0) * 0.82 * w        # pull tips back to the knuckle line
+    z[fingers] = z[fingers] + (zc - z[fingers]) * 0.60 * w        # stack them into one compact knuckle
+    y[fingers] = y[fingers] + (yc - y[fingers]) * 0.30 * w        # flatten slightly into the palm
+    # ---- thumb: rest it forward against the side of the hand (no hitchhiker spike) ----
     thumb = (x > 0.340) & (x < 0.412) & (z >= 0.684) & (z < 0.745) & (y > -0.11) & (y < 0.03)
     w = np.clip((z[thumb] - 0.688) / 0.020, 0.0, 1.0)
     T = np.array([0.378, -0.038, 0.694])
     px = x[thumb] - T[0]
     py = y[thumb] - T[1]
     pz = z[thumb] - T[2]
-    a = 1.05 * w
+    a = 0.80 * w
     ca, sa = np.cos(a), np.sin(a)
     ry = py * ca - pz * sa
     rz = py * sa + pz * ca
-    b = 0.48 * w
+    b = 0.30 * w
     cb, sb = np.cos(b), np.sin(b)
     rx = px * cb - ry * sb
     ry2 = px * sb + ry * cb
@@ -427,6 +423,9 @@ def build_actions(rig):
         ("forearm.L", (-0.82, -0.25, 0.30)),
         ("hand.L", (-0.82, -0.25, 0.30)),
     ])
+    # wrist roll (+1.35 rad around the hand axis): shows the back of the hand, index aiming
+    # screen-left, thumb up and the folded fingers tucked compactly below (clean pointing look)
+    POINT["hand.L"] = POINT["hand.L"] @ Quaternion((0, 1, 0), 1.35)
     log("pointing quats:", {k: [round(x, 3) for x in v] for k, v in POINT.items()})
 
     def ack_pose(frame, yaw, pitch, roll, dz=0.0, sway=0.0, point=0.0):
@@ -811,6 +810,14 @@ def main():
     # LeftNod: sosteniendo la mirada a la izquierda (f27) y en el punto bajo del asentimiento (f51)
     previews.append(render("ai_duck_leftnod_look.png", frame=27, action="LeftNod"))
     previews.append(render("ai_duck_leftnod_nod.png", frame=51, action="LeftNod"))
+    # close-up of the pointing hand from the web viewer angle
+    cam_hold = (cam.location.copy(), cam.rotation_euler.copy())
+    cam.data.lens = 95.0
+    cam.location = Vector((0.30, -1.25, 0.78))
+    cam.rotation_euler = (Vector((0.015, -0.12, 0.64)) - cam.location).to_track_quat("-Z", "Y").to_euler()
+    previews.append(render("ai_duck_leftnod_point_closeup.png", frame=27, action="LeftNod"))
+    cam.location, cam.rotation_euler = cam_hold
+    cam.data.lens = 58.0
     wave_prev = os.path.join(PREVIEW_DIR, "ai_duck_wave.png")
     if os.path.exists(wave_prev):
         os.remove(wave_prev)
