@@ -5,7 +5,7 @@
   ],
   "glb": "C:\\Users\\jhon1\\Desktop\\portafolio\\portfolio\\public\\3d\\duck_rigged.glb",
   "glb_mb": 16.1,
-  "blend_mb": 14.67,
+  "blend_mb": 14.62,
   "mesh_verts": 215876,
   "mesh_tris": 199511,
   "joints": 19,
@@ -78,5 +78,5 @@
     "C:\\Users\\jhon1\\Desktop\\portafolio\\portfolio\\blender_duck\\renders\\ai_duck_callme.png",
     "C:\\Users\\jhon1\\Desktop\\portafolio\\portfolio\\blender_duck\\renders\\ai_duck_callme_closeup.png"
   ],
-  "seconds": 76.4
+  "seconds": 115.1
 }

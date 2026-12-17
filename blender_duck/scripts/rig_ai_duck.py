@@ -678,6 +678,14 @@ def main():
     mod.ratio = DECIMATE_RATIO
     bpy.ops.object.modifier_apply(modifier=mod.name)
     me = mesh_obj.data
+    # uniform smooth shading: drop imported custom split normals and shade every face smooth
+    try:
+        bpy.ops.mesh.customdata_custom_splitnormals_clear()
+    except Exception as exc:
+        log("custom split normals clear skipped:", exc)
+    for p in me.polygons:
+        p.use_smooth = True
+    me.update()
     log("decimated: verts=%d faces=%d" % (len(me.vertices), len(me.polygons)))
 
     # ---- 2. armature ---------------------------------------------------------------
@@ -823,6 +831,9 @@ def main():
     tmpdir = tempfile.mkdtemp(prefix="duck_ai_tex_")
     mat = me.materials[0]
     mat.name = "Duck_AI_PBR"
+    # export as double-sided: three.js culls back faces of single-sided materials, which made the
+    # thin glove fingers look like paper cut-outs, while Blender always draws both sides
+    mat.use_backface_culling = False
     tex_nodes = [nd for nd in mat.node_tree.nodes if nd.type == "TEX_IMAGE" and nd.image is not None]
     report_tex = []
     for nd in tex_nodes:
