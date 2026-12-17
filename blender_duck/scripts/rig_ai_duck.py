@@ -36,7 +36,9 @@ OUT_GLB = os.path.join(REPO, "public", "3d", "duck_rigged.glb")
 OUT_BLEND = os.path.join(PROJECT, "models", "ai_duck_rigged.blend")
 PREVIEW_DIR = os.path.join(PROJECT, "renders")
 
-DECIMATE_RATIO = 0.045
+# 0.10 (~200k tris) keeps the jacket folds clean; lower ratios make collapsed cloth folds
+# self-intersect and show dark speckles on the orange fleece.
+DECIMATE_RATIO = 0.10
 TEX_BASE = 2048
 TEX_OTHER = 1024
 FPS = 24
@@ -253,7 +255,7 @@ def chain_local_quats(rig, targets):
     """Local pose quaternions that aim a chain of bones along world directions.
 
     targets: [(bone_name, world_direction), ...] in parent->child order.
-    Rest orientations are the current rest pose of `rig`."""
+    Returns (local_quats_by_bone, accumulated_world_rotation_quaternion)."""
     T = Quaternion((1, 0, 0, 0))
     out = {}
     for name, d in targets:
@@ -264,12 +266,61 @@ def chain_local_quats(rig, targets):
         A = rest_dir.rotation_difference(d_local)
         out[name] = (R.inverted() @ A.to_matrix() @ R).to_quaternion()
         T = T @ A
+    return out, T
+
+
+def hand_world_quat(rig, T_parent, f, p):
+    """Local quaternion for hand.L that gives it an absolute world orientation:
+    fingers along f, palm normal along p (both world directions, rest = T-pose hand along +X)."""
+    f = Vector(f).normalized()
+    p0 = Vector(p)
+    p = (p0 - f * p0.dot(f)).normalized()
+    t = p.cross(f)  # thumb side
+    Qw = Matrix(((f.x, -p.x, t.x), (f.y, -p.y, t.y), (f.z, -p.z, t.z)))
+    R = rig.pose.bones["hand.L"].bone.matrix_local.to_3x3()
+    try:
+        Rt = bpy.types.Bone.MatrixFromAxisRoll(Vector((1, 0, 0)), 0.0).to_3x3()
+    except Exception:
+        Rt = Matrix(((0, -1, 0), (1, 0, 0), (0, 0, 1)))
+    return (R.inverted() @ T_parent.to_matrix().inverted() @ Qw @ Rt).to_quaternion()
+
+
+def solve_elbow(S, W, L1, L2, pole):
+    """Two-bone IK: shoulder S, wrist target W, pole vector hint -> elbow position."""
+    S, W, pole = Vector(S), Vector(W), Vector(pole)
+    delta = W - S
+    d = min(delta.length, (L1 + L2) * 0.999)
+    u = delta.normalized()
+    a = (L1 * L1 - L2 * L2 + d * d) / (2.0 * d)
+    h = math.sqrt(max(L1 * L1 - a * a, 0.0))
+    p = pole - u * pole.dot(u)
+    v = p.normalized() if p.length > 1e-6 else Vector((1, 0, 0))
+    return S + u * a + v * h
+
+
+def shaka_left_hand(co):
+    """T-pose coordinates with the LEFT hand doing the 'call me' / shaka sign:
+    thumb and little finger stay extended, index + middle fingers retract into the knuckles."""
+    out = co.copy()
+    x = out[:, 0].copy()
+    y = out[:, 1].copy()
+    z = out[:, 2].copy()
+    x0, yc = 0.392, -0.032
+    # index + middle fingers (z between the pinky and the thumb) -> compact folded stub
+    fingers = (x >= 0.380) & (x <= 0.462) & (z >= 0.630) & (z < 0.684) & (y > -0.11) & (y < 0.03)
+    zc = 0.652
+    w = np.clip((x[fingers] - 0.380) / 0.020, 0.0, 1.0)
+    w = w * w * (3.0 - 2.0 * w)
+    x[fingers] = x[fingers] - (x[fingers] - x0) * 0.82 * w
+    z[fingers] = z[fingers] + (zc - z[fingers]) * 0.62 * w
+    y[fingers] = y[fingers] + (yc - y[fingers]) * 0.30 * w
+    # pinky (z < 0.630) and thumb (z >= 0.684) are left untouched -> both stay extended
+    out[:, 0] = x
+    out[:, 1] = y
+    out[:, 2] = z
     return out
 
 
-# ---------------------------------------------------------------------------
-# animation helpers (world-axis rotations expressed in bone local rest space)
-# ---------------------------------------------------------------------------
 def q_axis(pb, axis, angle):
     r = pb.bone.matrix_local.to_3x3()
     local_axis = (r.inverted() @ Vector(axis)).normalized()
@@ -416,16 +467,15 @@ def build_actions(rig):
 
     # ---------------- LOOK LEFT + NOD "yes, that one" + POINT with the left hand (5.5 s) ----------
     act = new_action(rig, "LeftNod")
-    # Left arm raised across the chest, index finger aiming to the LEFT OF THE SCREEN (duck's right)
-    # and slightly forward/up. Computed relative to the relaxed rest pose of the rig.
-    POINT = chain_local_quats(rig, [
-        ("upper_arm.L", (0.55, -0.78, -0.28)),
-        ("forearm.L", (-0.82, -0.25, 0.30)),
-        ("hand.L", (-0.82, -0.25, 0.30)),
+    # Left arm raised across the chest aiming to the LEFT OF THE SCREEN (the duck's own right).
+    # The relaxed hand stays aligned with the forearm (no wrist twist -> no candy-wrapper), so the
+    # whole cartoon glove is visible: palm towards the viewer, fingers pointing left and slightly up,
+    # like saying "look at that over there". Relative to the relaxed rest pose of the rig.
+    POINT, _t = chain_local_quats(rig, [
+        ("upper_arm.L", (0.10, -0.97, -0.20)),
+        ("forearm.L", (-0.89, -0.38, 0.26)),
+        ("hand.L", (-0.89, -0.38, 0.26)),
     ])
-    # wrist roll (+1.35 rad around the hand axis): shows the back of the hand, index aiming
-    # screen-left, thumb up and the folded fingers tucked compactly below (clean pointing look)
-    POINT["hand.L"] = POINT["hand.L"] @ Quaternion((0, 1, 0), 1.35)
     log("pointing quats:", {k: [round(x, 3) for x in v] for k, v in POINT.items()})
 
     def ack_pose(frame, yaw, pitch, roll, dz=0.0, sway=0.0, point=0.0):
@@ -474,6 +524,55 @@ def build_actions(rig):
         ack_pose(frame, -yaw, pitch, -roll, dz=dz, sway=-sway, point=point)
     finish_action(act, 1, 133)
 
+    # ---------------- CALL ME: shaka hand (thumb + little finger) raised to the ear (5 s, one-shot) ---
+    act = new_action(rig, "CallMe")
+    ub = rig.pose.bones["upper_arm.L"]
+    fb0 = rig.pose.bones["forearm.L"]
+    S = ub.bone.head_local.copy()
+    L1 = (ub.bone.tail_local - ub.bone.head_local).length
+    L2 = (fb0.bone.tail_local - fb0.bone.head_local).length
+    W = Vector((0.180, -0.090, 0.808))                     # wrist right beside the left cheek / ear
+    E = solve_elbow(S, W, L1, L2, (1.0, 0.25, -0.45))      # elbow out, slightly forward and down
+    CALL, T_call = chain_local_quats(rig, [("upper_arm.L", E - S), ("forearm.L", W - E)])
+    # absolute hand orientation: fingers up, palm facing the viewer (thumb toward the ear, pinky out)
+    CALL["hand.L"] = hand_world_quat(rig, T_call, (-0.10, -0.15, 0.98), (0.10, -0.98, -0.12))
+    log("call-me pose: elbow %s wrist %s" % ([round(v, 3) for v in E], [round(v, 3) for v in W]))
+
+    def call_pose(frame, yaw, pitch, roll, s, dz=0.0, sway=0.0):
+        rots = {
+            "spine": [(Z, yaw * 0.06), (X, 0.006 + abs(pitch) * 0.03)],
+            "chest": [(Z, yaw * 0.10), (X, pitch * 0.10)],
+            "neck": [(Z, yaw * 0.36), (X, pitch * 0.30), (Y, roll * 0.30)],
+            "head": [(Z, yaw * 0.64), (X, pitch * 0.70), (Y, roll * 0.70)],
+            "upper_arm.R": [(X, -sway), (Y, -0.025)],
+            "forearm.R": [(X, -0.02)],
+        }
+        ident = Quaternion((1, 0, 0, 0))
+        override = {name: ident.slerp(q, s) for name, q in CALL.items()}
+        apply_and_key(rig, frame, rots, hips_dz=dz, override=override)
+
+    # (frame, yaw, pitch, roll, s, dz, sway)  roll + = cabeza inclinada hacia su izquierda (la mano)
+    call_keys = [
+        (1, 0.000, 0.000, 0.000, 0.00, 0.000, 0.000),
+        (8, -0.015, 0.010, -0.008, 0.12, -0.001, 0.000),   # pequena anticipacion
+        (18, 0.050, -0.010, 0.060, 0.72, 0.000, 0.004),    # sube la mano hacia el oido
+        (26, 0.085, -0.030, 0.125, 0.97, 0.000, 0.006),    # postura de llamada
+        (34, 0.095, 0.020, 0.150, 1.00, -0.001, 0.006),    # cabeceo jugueton 1
+        (42, 0.090, -0.035, 0.135, 1.00, 0.001, 0.006),
+        (50, 0.095, 0.045, 0.155, 1.00, -0.002, 0.005),    # cabeceo 2
+        (58, 0.090, -0.020, 0.140, 1.00, 0.001, 0.005),
+        (66, 0.092, 0.030, 0.150, 1.00, -0.001, 0.005),
+        (76, 0.090, -0.015, 0.142, 1.00, 0.000, 0.005),    # sostiene
+        (84, 0.085, -0.025, 0.135, 1.00, 0.000, 0.004),
+        (94, 0.050, -0.005, 0.075, 0.62, 0.000, 0.002),    # baja la mano
+        (106, 0.015, 0.006, 0.022, 0.16, 0.000, 0.000),
+        (114, -0.006, 0.002, -0.006, 0.02, 0.000, 0.000),  # rebote minimo
+        (121, 0.000, 0.000, 0.000, 0.00, 0.000, 0.000),    # fin = inicio
+    ]
+    for frame, yaw, pitch, roll, s, dz, sway in call_keys:
+        call_pose(frame, yaw, pitch, roll, s, dz=dz, sway=sway)
+    finish_action(act, 1, 121)
+
     set_active_action(rig, "Idle")
     sc = bpy.context.scene
     sc.render.fps = FPS
@@ -491,22 +590,23 @@ def build_actions(rig):
     set_active_action(rig, "Idle")
     sc.frame_set(0)
     log("LookAround head yaw degrees (frame 47 left / 179 right):", yaw_check)
-    return {n: [float(bpy.data.actions[n].frame_start), float(bpy.data.actions[n].frame_end)] for n in ("Idle", "LookAround", "LeftNod")}
+    return {n: [float(bpy.data.actions[n].frame_start), float(bpy.data.actions[n].frame_end)] for n in ("Idle", "LookAround", "LeftNod", "CallMe")}
 
 
-def build_point_morph_action(mesh_obj, name="LeftNod_ShapeKey"):
-    """Shape-key action for the 'PointL' morph (index finger out during the LeftNod gesture)."""
+def build_morph_action(mesh_obj, key_name, action_name, keys0):
+    """Shape-key action for a morph target. keys0 = [(frame_0_based, value), ...].
+    (The glTF exporter writes shape-key animation as a separate animation whose name starts
+    with `action_name`; merge_glb_animation() appends its channels to the armature animation.)"""
     keys = mesh_obj.data.shape_keys
-    sk = keys.key_blocks["PointL"]
+    sk = keys.key_blocks[key_name]
     keys.animation_data_create()
-    old = bpy.data.actions.get(name)
+    old = bpy.data.actions.get(action_name)
     if old:
         bpy.data.actions.remove(old)
-    act = bpy.data.actions.new(name)
+    act = bpy.data.actions.new(action_name)
     act.use_fake_user = True
     keys.animation_data.action = act
-    # frames are 0-based (they must match the shifted LeftNod armature action)
-    for fr, val in ((0, 0.0), (5, 0.0), (11, 1.0), (96, 1.0), (107, 0.0), (132, 0.0)):
+    for fr, val in keys0:
         sk.value = val
         sk.keyframe_insert("value", frame=fr)
     for fc in iter_fcurves(act):
@@ -515,6 +615,7 @@ def build_point_morph_action(mesh_obj, name="LeftNod_ShapeKey"):
             kp.handle_left_type = "AUTO_CLAMPED"
             kp.handle_right_type = "AUTO_CLAMPED"
         fc.update()
+    sk.value = 0.0
     return act
 
 
@@ -616,12 +717,12 @@ def main():
     me.update()
     moved = int((np.abs(closed - co).sum(axis=1) > 1e-5).sum())
     log("relaxed hands baked into the mesh (%d vertices softly curled, fingers visible)" % moved)
-    # T-pose input for the 'PointL' morph target = fists everywhere, pointing LEFT hand
-    pointed_t = pointing_left_hand(co)
-    modified = np.abs(pointed_t - co).sum(axis=1) > 1e-6
+    # T-pose input for the 'ShakaL' morph target (relaxed hands everywhere, LEFT hand = shaka)
+    shaka_t = shaka_left_hand(co)
+    modified = np.abs(shaka_t - co).sum(axis=1) > 1e-6
     t_input = closed.copy()
-    t_input[modified] = pointed_t[modified]
-    log("pointing morph: %d left-hand vertices reshaped (index straight, rest curled)" % int(modified.sum()))
+    t_input[modified] = shaka_t[modified]
+    log("shaka morph: %d left-hand vertices reshaped (thumb + little finger extended)" % int(modified.sum()))
     for bone in DEFORM_BONES:
         vg = mesh_obj.vertex_groups.new(name=bone)
         arr = weights[bone]
@@ -645,13 +746,13 @@ def main():
             q = q @ q_axis(pb, axis, ang)
         pb.rotation_quaternion = q
 
-    arm_down = 1.16  # rad (~66.5 deg): lowers the T-pose arms along the body
+    arm_down = 0.96  # rad (~55 deg): arms hang slightly away from the body so hands never clip the clothes
     for s, sgn in (("L", 1.0), ("R", -1.0)):
         set_pose(f"upper_arm.{s}", [(Y, sgn * arm_down), (Z, -sgn * 0.10)])
         set_pose(f"forearm.{s}", [(X, 0.40), (Y, sgn * 0.14)])   # 0.40 rad of forearm twist
         set_pose(f"hand.{s}", [(X, 1.12), (Y, sgn * 0.03)])      # + 1.12 rad wrist twist = palms inward
     bpy.context.view_layer.update()
-    # linear-blend-skinning matrices of the relaxed pose (for baking the PointL morph target)
+    # linear-blend-skinning matrices of the relaxed pose (used to bake the ShakaL morph target)
     M_def = {pb.name: pb.matrix @ pb.bone.matrix_local.inverted() for pb in rig.pose.bones if pb.name != "gaze_ctrl"}
     bpy.context.view_layer.objects.active = mesh_obj
     bpy.ops.object.modifier_apply(modifier=amod.name)       # bake relaxed pose into the mesh
@@ -667,7 +768,7 @@ def main():
     mesh_obj.matrix_parent_inverse = rig.matrix_world.inverted()
     log("relaxed rest pose baked (arms down)")
 
-    # ---- 4b. morph target 'PointL': left hand pointing (in the relaxed rest pose space) ----------
+    # ---- 4b. morph target 'ShakaL': LEFT hand with thumb + little finger extended (in rest pose space) ----
     def lbs(tco):
         res = np.zeros_like(tco)
         for b in DEFORM_BONES:
@@ -680,16 +781,15 @@ def main():
             res[idx] += (pts * w_b[idx, None]).astype(np.float32)
         return res
 
-    target_point = lbs(t_input)
+    target_shaka = lbs(t_input)
     bpy.context.view_layer.objects.active = mesh_obj
     mesh_obj.shape_key_add(name="Basis", from_mix=False)
-    sk = mesh_obj.shape_key_add(name="PointL", from_mix=False)
-    sk.data.foreach_set("co", target_point.astype(np.float32).ravel())
+    sk = mesh_obj.shape_key_add(name="ShakaL", from_mix=False)
+    sk.data.foreach_set("co", target_shaka.astype(np.float32).ravel())
     sk.value = 0.0
     me = mesh_obj.data
     me.update()
-    delta = np.abs(target_point - closed)
-    log("morph target 'PointL' created (%d vertices moved, max delta %.3f)" % (int((delta.sum(axis=1) > 1e-5).sum()), float(delta.max())))
+    log("morph target 'ShakaL' created (%d hand vertices differ from the relaxed hand)" % int((np.linalg.norm(target_shaka - lbs(closed), axis=1) > 0.005).sum()))
 
     # ---- 5. gaze custom properties + drivers (Blender-side parametric control) ----------
     rig["gaze_yaw"] = 0.0
@@ -713,7 +813,9 @@ def main():
 
     # ---- 6. actions -------------------------------------------------------------------------
     actions = build_actions(rig)
-    morph_action = build_point_morph_action(mesh_obj)
+    # shaka morph is visible while the hand is raised to the ear during CallMe (0..120 frames)
+    morph_action = build_morph_action(mesh_obj, "ShakaL", "CallMe_ShapeKey",
+                                      [(0, 0.0), (6, 0.0), (11, 1.0), (89, 1.0), (99, 0.0), (120, 0.0)])
     bpy.context.scene.frame_set(0)
     log("actions:", actions, "| morph action:", morph_action.name)
 
@@ -812,10 +914,19 @@ def main():
     previews.append(render("ai_duck_leftnod_nod.png", frame=51, action="LeftNod"))
     # close-up of the pointing hand from the web viewer angle
     cam_hold = (cam.location.copy(), cam.rotation_euler.copy())
-    cam.data.lens = 95.0
-    cam.location = Vector((0.30, -1.25, 0.78))
-    cam.rotation_euler = (Vector((0.015, -0.12, 0.64)) - cam.location).to_track_quat("-Z", "Y").to_euler()
+    cam.data.lens = 88.0
+    cam.location = Vector((0.28, -1.25, 0.82))
+    cam.rotation_euler = (Vector((-0.015, -0.15, 0.655)) - cam.location).to_track_quat("-Z", "Y").to_euler()
     previews.append(render("ai_duck_leftnod_point_closeup.png", frame=27, action="LeftNod"))
+    cam.location, cam.rotation_euler = cam_hold
+    cam.data.lens = 58.0
+    # CallMe (shaka at the ear): full body + close-up
+    previews.append(render("ai_duck_callme.png", frame=49, action="CallMe"))
+    cam_hold = (cam.location.copy(), cam.rotation_euler.copy())
+    cam.data.lens = 88.0
+    cam.location = Vector((0.44, -1.25, 1.00))
+    cam.rotation_euler = (Vector((0.09, -0.06, 0.80)) - cam.location).to_track_quat("-Z", "Y").to_euler()
+    previews.append(render("ai_duck_callme_closeup.png", frame=49, action="CallMe"))
     cam.location, cam.rotation_euler = cam_hold
     cam.data.lens = 58.0
     wave_prev = os.path.join(PREVIEW_DIR, "ai_duck_wave.png")
@@ -850,9 +961,9 @@ def main():
         export_materials="EXPORT",
         export_image_format="AUTO",
     )
-    # merge the shape-key animation channels into the LeftNod animation
-    merged = merge_glb_animation(OUT_GLB, "LeftNod_ShapeKey", "LeftNod")
-    log("morph animation merged into LeftNod:", merged)
+    # merge the shape-key animation channels of CallMe into the armature CallMe animation
+    merged = merge_glb_animation(OUT_GLB, "CallMe_ShapeKey", "CallMe")
+    log("CallMe morph animation merged:", merged)
 
     os.makedirs(os.path.dirname(OUT_BLEND), exist_ok=True)
     try:

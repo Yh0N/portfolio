@@ -1,13 +1,13 @@
 {
   "morph_targets": 1,
   "morph_names": [
-    "PointL"
+    "ShakaL"
   ],
   "glb": "C:\\Users\\jhon1\\Desktop\\portafolio\\portfolio\\public\\3d\\duck_rigged.glb",
-  "glb_mb": 8.29,
-  "blend_mb": 7.45,
-  "mesh_verts": 116484,
-  "mesh_tris": 89780,
+  "glb_mb": 16.1,
+  "blend_mb": 14.67,
+  "mesh_verts": 215876,
+  "mesh_tris": 199511,
   "joints": 19,
   "meshes": 1,
   "materials": 1,
@@ -27,6 +27,12 @@
   ],
   "animations": [
     {
+      "name": "CallMe",
+      "duration_s": 5.0,
+      "channels": 58,
+      "weight_channels": 1
+    },
+    {
       "name": "Idle",
       "duration_s": 4.0,
       "channels": 57,
@@ -35,8 +41,8 @@
     {
       "name": "LeftNod",
       "duration_s": 5.5,
-      "channels": 58,
-      "weight_channels": 1
+      "channels": 57,
+      "weight_channels": 0
     },
     {
       "name": "LookAround",
@@ -68,7 +74,9 @@
     "C:\\Users\\jhon1\\Desktop\\portafolio\\portfolio\\blender_duck\\renders\\ai_duck_look_right.png",
     "C:\\Users\\jhon1\\Desktop\\portafolio\\portfolio\\blender_duck\\renders\\ai_duck_leftnod_look.png",
     "C:\\Users\\jhon1\\Desktop\\portafolio\\portfolio\\blender_duck\\renders\\ai_duck_leftnod_nod.png",
-    "C:\\Users\\jhon1\\Desktop\\portafolio\\portfolio\\blender_duck\\renders\\ai_duck_leftnod_point_closeup.png"
+    "C:\\Users\\jhon1\\Desktop\\portafolio\\portfolio\\blender_duck\\renders\\ai_duck_leftnod_point_closeup.png",
+    "C:\\Users\\jhon1\\Desktop\\portafolio\\portfolio\\blender_duck\\renders\\ai_duck_callme.png",
+    "C:\\Users\\jhon1\\Desktop\\portafolio\\portfolio\\blender_duck\\renders\\ai_duck_callme_closeup.png"
   ],
   "seconds": 76.4
 }
