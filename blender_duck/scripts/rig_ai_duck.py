@@ -150,6 +150,60 @@ def compute_weights(co):
     return w
 
 
+def close_hands(co):
+    """Curl the open AI hands (T-pose, fingers along +/-X, palm facing -Y) into relaxed fists.
+
+    Works on a copy of the vertex coordinates; relies on the hand landmarks of this model:
+    wrist ~x=0.345, knuckle line ~x=0.393, fingers x in [0.393, 0.45] / z in [0.60, 0.68],
+    thumb x in [0.35, 0.40] / z in [0.688, 0.73].
+    """
+    out = co.copy()
+    for sgn in (1.0, -1.0):  # +1 = left hand (+X), -1 = right hand (mirrored)
+        x = out[:, 0] * sgn
+        y = out[:, 1].copy()
+        z = out[:, 2].copy()
+
+        # ---- fingers: gather the fan spread and roll them into the palm ----
+        x0, yc, L = 0.392, -0.032, 0.060
+        zc = 0.641
+        fingers = (x >= 0.386) & (x <= 0.462) & (z > 0.585) & (z < 0.684) & (y > -0.11) & (y < 0.03)
+        dx = x[fingers] - x0
+        dy = y[fingers] - yc
+        d = np.clip(dx / L, 0.0, 1.25)
+        theta = 2.55 * np.clip(d, 0.0, 1.15) ** 1.25          # spiral curl up to ~146 deg
+        g = 1.0 - 0.55 * np.clip(d, 0.0, 1.0) ** 0.8           # close the spread toward the centre
+        ct, st = np.cos(theta), np.sin(theta)
+        x[fingers] = x0 + dx * ct + dy * st
+        y[fingers] = yc - dx * st + dy * ct
+        z[fingers] = zc + (z[fingers] - zc) * g
+
+        # ---- thumb: fold it across the curled fingers ----
+        thumb = (x > 0.340) & (x < 0.412) & (z >= 0.684) & (z < 0.745) & (y > -0.11) & (y < 0.03)
+        w = np.clip((z[thumb] - 0.688) / 0.020, 0.0, 1.0)
+        T = np.array([0.378, -0.038, 0.694])
+        px = x[thumb] - T[0]
+        py = y[thumb] - T[1]
+        pz = z[thumb] - T[2]
+        # rotate about X by +1.05*w (thumb folds forward, toward the palm side)
+        a = 1.05 * w
+        ca, sa = np.cos(a), np.sin(a)
+        ry = py * ca - pz * sa
+        rz = py * sa + pz * ca
+        # then about Z by +0.48*w (thumb moves toward the fingers, across the fist)
+        b = 0.48 * w
+        cb, sb = np.cos(b), np.sin(b)
+        rx = px * cb - ry * sb
+        ry2 = px * sb + ry * cb
+        x[thumb] = T[0] + rx
+        y[thumb] = T[1] + ry2
+        z[thumb] = T[2] + rz
+
+        out[:, 0] = x * sgn
+        out[:, 1] = y
+        out[:, 2] = z
+    return out
+
+
 # ---------------------------------------------------------------------------
 # animation helpers (world-axis rotations expressed in bone local rest space)
 # ---------------------------------------------------------------------------
@@ -422,7 +476,13 @@ def main():
     co = np.empty(n * 3, dtype=np.float32)
     me.vertices.foreach_get("co", co)
     co = co.reshape(n, 3)
+    # weights are computed on the T-pose anatomy (straight fingers), then the hands are closed
     weights = compute_weights(co)
+    closed = close_hands(co)
+    me.vertices.foreach_set("co", closed.ravel())
+    me.update()
+    moved = int((np.abs(closed - co).sum(axis=1) > 1e-5).sum())
+    log("closed hands baked into the mesh (%d vertices curled into fists)" % moved)
     for bone in DEFORM_BONES:
         vg = mesh_obj.vertex_groups.new(name=bone)
         arr = weights[bone]
@@ -434,46 +494,23 @@ def main():
     mesh_obj.parent = rig
     log("weights assigned to %d groups (avg influences %.2f)" % (len(DEFORM_BONES), float((sum((weights[b] > 0.002) for b in DEFORM_BONES)).mean())))
 
-    # ---- 4. relaxed stance: hands tucked into the front pocket (two-bone IK) ------------
-    def solve_elbow(S, W, L1, L2, pole):
-        """Two-bone IK: shoulder S, wrist target W, pole vector hint -> elbow position."""
-        S, W, pole = Vector(S), Vector(W), Vector(pole)
-        delta = W - S
-        d = min(delta.length, (L1 + L2) * 0.999)
-        u = delta.normalized()
-        a = (L1 * L1 - L2 * L2 + d * d) / (2.0 * d)
-        h = math.sqrt(max(L1 * L1 - a * a, 0.0))
-        p = pole - u * pole.dot(u)
-        v = p.normalized() if p.length > 1e-6 else Vector((1, 0, 0))
-        return S + u * a + v * h
+    # ---- 4. relaxed stance: arms hanging at the sides, palms facing INWARD, fists closed --------
+    # T-pose hands have the palm facing -Y (forward) and fingers along +/-X. Lowering the arm
+    # (rotation about world Y) keeps the palm facing forward, so we twist forearm+hand around the
+    # arm axis (world X in T-pose) by ~87 deg: the palm then faces the thigh and the thumb forward.
+    def set_pose(name, quats):
+        pb = rig.pose.bones[name]
+        pb.rotation_mode = "QUATERNION"
+        q = Quaternion((1, 0, 0, 0))
+        for axis, ang in quats:
+            q = q @ q_axis(pb, axis, ang)
+        pb.rotation_quaternion = q
 
-    def aim_bone(pb, direction):
-        """Rotate pose bone (in armature space, about its head) so it points along direction."""
-        bpy.context.view_layer.update()
-        M = pb.matrix.copy()
-        cur = (M.to_3x3() @ Vector((0, 1, 0))).normalized()
-        q = cur.rotation_difference(Vector(direction).normalized())
-        head = M.to_translation()
-        pb.matrix = Matrix.Translation(head) @ q.to_matrix().to_4x4() @ Matrix.Translation(-head) @ M
-        bpy.context.view_layer.update()
-
-    pocket_log = []
+    arm_down = 1.16  # rad (~66.5 deg): lowers the T-pose arms along the body
     for s, sgn in (("L", 1.0), ("R", -1.0)):
-        ub = rig.pose.bones[f"upper_arm.{s}"]
-        fb = rig.pose.bones[f"forearm.{s}"]
-        hb = rig.pose.bones[f"hand.{s}"]
-        S = ub.bone.head_local.copy()                          # T-pose shoulder
-        L1 = (ub.bone.tail_local - ub.bone.head_local).length
-        L2 = (fb.bone.tail_local - fb.bone.head_local).length
-        W = Vector((sgn * 0.072, -0.103, 0.480))               # wrist right at the front pocket opening
-        E = solve_elbow(S, W, L1, L2, (sgn * 1.0, 0.30, 0.05))  # elbows slightly out and back
-        d_hand = Vector((-sgn * 0.35, 0.72, -0.60)).normalized()  # hand dives inside the jacket belly (pocket)
-        for pb, d in ((ub, E - S), (fb, W - E), (hb, d_hand)):
-            pb.rotation_mode = "QUATERNION"
-            aim_bone(pb, d)
-        bpy.context.view_layer.update()
-        pocket_log.append((s, [round(v, 3) for v in fb.head], [round(v, 3) for v in fb.tail], [round(v, 3) for v in hb.tail]))
-    log("pocket pose [side, elbow, wrist, fingertip]:", pocket_log)
+        set_pose(f"upper_arm.{s}", [(Y, sgn * arm_down), (Z, -sgn * 0.10)])
+        set_pose(f"forearm.{s}", [(X, 0.40), (Y, sgn * 0.14)])   # 0.40 rad of forearm twist
+        set_pose(f"hand.{s}", [(X, 1.12), (Y, sgn * 0.03)])      # + 1.12 rad wrist twist = palms inward
     bpy.context.view_layer.update()
     bpy.context.view_layer.objects.active = mesh_obj
     bpy.ops.object.modifier_apply(modifier=amod.name)       # bake relaxed pose into the mesh

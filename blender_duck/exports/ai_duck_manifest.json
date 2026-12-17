@@ -1,7 +1,7 @@
 {
   "glb": "C:\\Users\\jhon1\\Desktop\\portafolio\\portfolio\\public\\3d\\duck_rigged.glb",
   "glb_mb": 7.54,
-  "blend_mb": 5.0,
+  "blend_mb": 4.99,
   "mesh_verts": 116484,
   "mesh_tris": 89780,
   "joints": 19,
@@ -62,5 +62,5 @@
     "C:\\Users\\jhon1\\Desktop\\portafolio\\portfolio\\blender_duck\\renders\\ai_duck_leftnod_look.png",
     "C:\\Users\\jhon1\\Desktop\\portafolio\\portfolio\\blender_duck\\renders\\ai_duck_leftnod_nod.png"
   ],
-  "seconds": 69.6
+  "seconds": 69.2
 }
