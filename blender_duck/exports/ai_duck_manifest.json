@@ -1,7 +1,11 @@
 {
+  "morph_targets": 1,
+  "morph_names": [
+    "PointL"
+  ],
   "glb": "C:\\Users\\jhon1\\Desktop\\portafolio\\portfolio\\public\\3d\\duck_rigged.glb",
-  "glb_mb": 7.54,
-  "blend_mb": 4.99,
+  "glb_mb": 8.29,
+  "blend_mb": 7.45,
   "mesh_verts": 116484,
   "mesh_tris": 89780,
   "joints": 19,
@@ -25,17 +29,20 @@
     {
       "name": "Idle",
       "duration_s": 4.0,
-      "channels": 57
+      "channels": 57,
+      "weight_channels": 0
     },
     {
       "name": "LeftNod",
       "duration_s": 5.5,
-      "channels": 57
+      "channels": 58,
+      "weight_channels": 1
     },
     {
       "name": "LookAround",
       "duration_s": 10.0,
-      "channels": 57
+      "channels": 57,
+      "weight_channels": 0
     }
   ],
   "textures": [
@@ -62,5 +69,5 @@
     "C:\\Users\\jhon1\\Desktop\\portafolio\\portfolio\\blender_duck\\renders\\ai_duck_leftnod_look.png",
     "C:\\Users\\jhon1\\Desktop\\portafolio\\portfolio\\blender_duck\\renders\\ai_duck_leftnod_nod.png"
   ],
-  "seconds": 69.2
+  "seconds": 71.5
 }

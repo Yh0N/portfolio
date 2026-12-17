@@ -204,6 +204,73 @@ def close_hands(co):
     return out
 
 
+def pointing_left_hand(co):
+    """T-pose coordinates with the LEFT hand pointing: index finger straight, middle + little
+    fingers and thumb curled into the palm (same curl math as close_hands)."""
+    out = co.copy()
+    x = out[:, 0].copy()
+    y = out[:, 1].copy()
+    z = out[:, 2].copy()
+    x0, yc, L = 0.392, -0.032, 0.060
+    # ---- middle + lower fingers curl into the palm ----
+    fingers = (x >= 0.386) & (x <= 0.462) & (z > 0.585) & (z < 0.647) & (y > -0.11) & (y < 0.03)
+    zc = 0.621
+    dx = x[fingers] - x0
+    dy = y[fingers] - yc
+    d = np.clip(dx / L, 0.0, 1.25)
+    theta = 2.55 * np.clip(d, 0.0, 1.15) ** 1.25
+    g = 1.0 - 0.55 * np.clip(d, 0.0, 1.0) ** 0.8
+    ct, st = np.cos(theta), np.sin(theta)
+    x[fingers] = x0 + dx * ct + dy * st
+    y[fingers] = yc - dx * st + dy * ct
+    z[fingers] = zc + (z[fingers] - zc) * g
+    # ---- thumb folds across the curled fingers ----
+    thumb = (x > 0.340) & (x < 0.412) & (z >= 0.684) & (z < 0.745) & (y > -0.11) & (y < 0.03)
+    w = np.clip((z[thumb] - 0.688) / 0.020, 0.0, 1.0)
+    T = np.array([0.378, -0.038, 0.694])
+    px = x[thumb] - T[0]
+    py = y[thumb] - T[1]
+    pz = z[thumb] - T[2]
+    a = 1.05 * w
+    ca, sa = np.cos(a), np.sin(a)
+    ry = py * ca - pz * sa
+    rz = py * sa + pz * ca
+    b = 0.48 * w
+    cb, sb = np.cos(b), np.sin(b)
+    rx = px * cb - ry * sb
+    ry2 = px * sb + ry * cb
+    x[thumb] = T[0] + rx
+    y[thumb] = T[1] + ry2
+    z[thumb] = T[2] + rz
+    # ---- index finger (top finger, z >= 0.647): keep straight, only tidy it slightly downward ----
+    idx = (x >= 0.386) & (x <= 0.462) & (z >= 0.647) & (z < 0.684) & (y > -0.11) & (y < 0.03)
+    dxi = np.clip((x[idx] - x0) / L, 0.0, 1.25)
+    w_i = np.clip((z[idx] - 0.647) / 0.012, 0.0, 1.0)  # only the index cluster, not the middle finger edge
+    z[idx] = z[idx] - 0.010 * np.clip(dxi, 0.0, 1.0) * w_i
+    out[:, 0] = x
+    out[:, 1] = y
+    out[:, 2] = z
+    return out
+
+
+def chain_local_quats(rig, targets):
+    """Local pose quaternions that aim a chain of bones along world directions.
+
+    targets: [(bone_name, world_direction), ...] in parent->child order.
+    Rest orientations are the current rest pose of `rig`."""
+    T = Quaternion((1, 0, 0, 0))
+    out = {}
+    for name, d in targets:
+        pb = rig.pose.bones[name]
+        R = pb.bone.matrix_local.to_3x3()
+        rest_dir = (pb.bone.tail_local - pb.bone.head_local).normalized()
+        d_local = T.inverted() @ Vector(d).normalized()
+        A = rest_dir.rotation_difference(d_local)
+        out[name] = (R.inverted() @ A.to_matrix() @ R).to_quaternion()
+        T = T @ A
+    return out
+
+
 # ---------------------------------------------------------------------------
 # animation helpers (world-axis rotations expressed in bone local rest space)
 # ---------------------------------------------------------------------------
@@ -213,14 +280,18 @@ def q_axis(pb, axis, angle):
     return Quaternion(local_axis, angle)
 
 
-def apply_and_key(rig, frame, rots=None, hips_dz=0.0):
+def apply_and_key(rig, frame, rots=None, hips_dz=0.0, override=None):
     rots = rots or {}
+    override = override or {}
     for pb in rig.pose.bones:
         if pb.name in ("gaze_ctrl", "root"):
             continue
-        q = Quaternion((1, 0, 0, 0))
-        for axis, angle in rots.get(pb.name, []):
-            q = q @ q_axis(pb, axis, angle)
+        if pb.name in override:
+            q = override[pb.name].copy()
+        else:
+            q = Quaternion((1, 0, 0, 0))
+            for axis, angle in rots.get(pb.name, []):
+                q = q @ q_axis(pb, axis, angle)
         pb.rotation_mode = "QUATERNION"
         pb.rotation_quaternion = q
         pb.keyframe_insert("rotation_quaternion", frame=frame)
@@ -347,53 +418,61 @@ def build_actions(rig):
         look_pose(frame, yaw, pitch, roll, sway=sway)
     finish_action(act, 1, 241)
 
-    # ---------------- LOOK LEFT + NOD "yes, that one on the left" (5.5 s) ----------------
+    # ---------------- LOOK LEFT + NOD "yes, that one" + POINT with the left hand (5.5 s) ----------
     act = new_action(rig, "LeftNod")
+    # Left arm raised across the chest, index finger aiming to the LEFT OF THE SCREEN (duck's right)
+    # and slightly forward/up. Computed relative to the relaxed rest pose of the rig.
+    POINT = chain_local_quats(rig, [
+        ("upper_arm.L", (0.55, -0.78, -0.28)),
+        ("forearm.L", (-0.82, -0.25, 0.30)),
+        ("hand.L", (-0.82, -0.25, 0.30)),
+    ])
+    log("pointing quats:", {k: [round(x, 3) for x in v] for k, v in POINT.items()})
 
-    def ack_pose(frame, yaw, pitch, roll, dz=0.0, sway=0.0):
+    def ack_pose(frame, yaw, pitch, roll, dz=0.0, sway=0.0, point=0.0):
         rots = {
             "spine": [(Z, yaw * 0.06), (X, 0.006 + abs(pitch) * 0.04)],
             "chest": [(Z, yaw * 0.10), (X, pitch * 0.12)],
             "neck": [(Z, yaw * 0.36), (X, pitch * 0.30), (Y, roll * 0.30)],
             "head": [(Z, yaw * 0.64), (X, pitch * 0.70), (Y, roll * 0.70)],
-            "upper_arm.L": [(X, sway), (Y, 0.02)],
             "upper_arm.R": [(X, -sway), (Y, -0.02)],
-            "forearm.L": [(X, -0.015)],
             "forearm.R": [(X, -0.015)],
         }
-        apply_and_key(rig, frame, rots, hips_dz=dz)
+        ident = Quaternion((1, 0, 0, 0))
+        override = {name: ident.slerp(q, point) for name, q in POINT.items()}
+        apply_and_key(rig, frame, rots, hips_dz=dz, override=override)
 
-    # (frame, yaw, pitch, roll, dz, sway)   yaw + = izquierda del pato, pitch + = abajo
+    # (frame, yaw, pitch, roll, dz, sway, point)   yaw + = izquierda del pato, pitch + = abajo
     ack = [
-        (1, 0.000, 0.000, 0.000, 0.000, 0.000),      # neutro
-        (6, -0.035, 0.022, -0.010, -0.001, 0.000),   # pequena anticipacion
-        (14, 0.300, -0.020, 0.020, 0.000, 0.004),    # gira hacia la izquierda
-        (22, 0.560, -0.055, 0.045, 0.000, 0.008),    # mira algo a la izquierda (arriba)
-        (28, 0.600, -0.045, 0.052, 0.000, 0.008),    # sostiene / descubre
-        (34, 0.585, -0.035, 0.055, 0.000, 0.006),
+        (1, 0.000, 0.000, 0.000, 0.000, 0.000, 0.00),    # neutro
+        (6, -0.035, 0.022, -0.010, -0.001, 0.000, 0.00),  # pequena anticipacion
+        (14, 0.300, -0.020, 0.020, 0.000, 0.004, 0.22),   # gira hacia la izquierda y empieza a levantar el brazo
+        (22, 0.560, -0.055, 0.045, 0.000, 0.008, 0.80),   # mira y senala a la izquierda
+        (28, 0.600, -0.045, 0.052, 0.000, 0.008, 0.98),   # sostiene / descubre
+        (34, 0.585, -0.035, 0.055, 0.000, 0.006, 1.00),
         # asentimiento 1
-        (40, 0.575, 0.150, 0.045, -0.002, 0.004),
-        (46, 0.585, -0.060, 0.058, 0.001, 0.007),
+        (40, 0.575, 0.150, 0.045, -0.002, 0.004, 1.00),
+        (46, 0.585, -0.060, 0.058, 0.001, 0.007, 1.00),
         # asentimiento 2 (un poco mas marcado)
-        (52, 0.570, 0.180, 0.048, -0.003, 0.003),
-        (58, 0.585, -0.055, 0.062, 0.001, 0.007),
+        (52, 0.570, 0.180, 0.048, -0.003, 0.003, 1.00),
+        (58, 0.585, -0.055, 0.062, 0.001, 0.007, 1.00),
         # asentimiento 3 (mas suave)
-        (64, 0.578, 0.135, 0.050, -0.002, 0.004),
-        (70, 0.590, -0.030, 0.058, 0.001, 0.006),
-        # confirmacion: barbilla ligeramente arriba, cabeza ladeada
-        (78, 0.595, -0.045, 0.065, 0.000, 0.006),
-        (84, 0.590, -0.030, 0.060, 0.000, 0.005),
-        # regreso suave al centro
-        (96, 0.340, -0.010, 0.032, 0.000, 0.003),
-        (106, 0.070, 0.010, 0.006, 0.000, 0.000),
-        (112, -0.018, 0.004, -0.004, 0.000, -0.001),  # ligerisimo rebote
-        (118, 0.004, 0.000, 0.000, 0.000, 0.000),
-        (133, 0.000, 0.000, 0.000, 0.000, 0.000),     # fin = inicio
+        (64, 0.578, 0.135, 0.050, -0.002, 0.004, 1.00),
+        (70, 0.590, -0.030, 0.058, 0.001, 0.006, 1.00),
+        # confirmacion: barbilla ligeramente arriba, cabeza ladeada, sigue senalando
+        (78, 0.595, -0.045, 0.065, 0.000, 0.006, 1.00),
+        (84, 0.590, -0.030, 0.060, 0.000, 0.005, 1.00),
+        # regreso suave al centro (baja el brazo)
+        (96, 0.340, -0.010, 0.032, 0.000, 0.003, 0.55),
+        (106, 0.070, 0.010, 0.006, 0.000, 0.000, 0.14),
+        (112, -0.018, 0.004, -0.004, 0.000, -0.001, 0.02),  # ligerisimo rebote
+        (118, 0.004, 0.000, 0.000, 0.000, 0.000, 0.00),
+        (133, 0.000, 0.000, 0.000, 0.000, 0.000, 0.00),   # fin = inicio
     ]
-    # NOTE: the gesture looks to the LEFT OF THE SCREEN (the duck's own right, yaw < 0),
-    # which is "the other left" the user asked for. Signs are flipped on yaw/roll/sway.
-    for frame, yaw, pitch, roll, dz, sway in ack:
-        ack_pose(frame, -yaw, pitch, -roll, dz=dz, sway=-sway)
+    # NOTE: the gesture looks and points to the LEFT OF THE SCREEN (the duck's own right,
+    # yaw < 0 and arm aimed at -X): signs are flipped on yaw/roll/sway.
+    for frame, yaw, pitch, roll, dz, sway, point in ack:
+        ack_pose(frame, -yaw, pitch, -roll, dz=dz, sway=-sway, point=point)
     finish_action(act, 1, 133)
 
     set_active_action(rig, "Idle")
@@ -414,6 +493,61 @@ def build_actions(rig):
     sc.frame_set(0)
     log("LookAround head yaw degrees (frame 47 left / 179 right):", yaw_check)
     return {n: [float(bpy.data.actions[n].frame_start), float(bpy.data.actions[n].frame_end)] for n in ("Idle", "LookAround", "LeftNod")}
+
+
+def build_point_morph_action(mesh_obj, name="LeftNod_ShapeKey"):
+    """Shape-key action for the 'PointL' morph (index finger out during the LeftNod gesture)."""
+    keys = mesh_obj.data.shape_keys
+    sk = keys.key_blocks["PointL"]
+    keys.animation_data_create()
+    old = bpy.data.actions.get(name)
+    if old:
+        bpy.data.actions.remove(old)
+    act = bpy.data.actions.new(name)
+    act.use_fake_user = True
+    keys.animation_data.action = act
+    # frames are 0-based (they must match the shifted LeftNod armature action)
+    for fr, val in ((0, 0.0), (5, 0.0), (11, 1.0), (96, 1.0), (107, 0.0), (132, 0.0)):
+        sk.value = val
+        sk.keyframe_insert("value", frame=fr)
+    for fc in iter_fcurves(act):
+        for kp in fc.keyframe_points:
+            kp.interpolation = "BEZIER"
+            kp.handle_left_type = "AUTO_CLAMPED"
+            kp.handle_right_type = "AUTO_CLAMPED"
+        fc.update()
+    return act
+
+
+def merge_glb_animation(path, extra_prefix, target_name):
+    """Merge the sampled channels of animation `extra_prefix*` into `target_name` inside a GLB.
+
+    Blender's glTF exporter writes shape-key animation as a separate animation (actions need
+    unique names), so the morph-weight channels are appended to the armature animation here."""
+    with open(path, "rb") as f:
+        data = f.read()
+    magic, ver, total = struct.unpack_from("<4sII", data, 0)
+    jlen, jtype = struct.unpack_from("<I4s", data, 12)
+    gltf = json.loads(data[20:20 + jlen].decode("utf-8"))
+    rest = data[20 + jlen:]  # BIN chunk untouched
+    anims = gltf.get("animations", [])
+    target = next((a for a in anims if a.get("name") == target_name), None)
+    extra = next((a for a in anims if (a.get("name") or "").startswith(extra_prefix)), None)
+    if target is None or extra is None:
+        return False
+    offset = len(target["samplers"])
+    for ch in extra["channels"]:
+        ch["sampler"] = ch["sampler"] + offset
+    target["samplers"].extend(extra["samplers"])
+    target["channels"].extend(extra["channels"])
+    gltf["animations"] = [a for a in anims if a is not extra]
+    js = json.dumps(gltf, separators=(",", ":")).encode("utf-8")
+    js += b" " * ((4 - len(js) % 4) % 4)
+    out = struct.pack("<4sII", b"glTF", 2, 12 + 8 + len(js) + len(rest))
+    out += struct.pack("<I4s", len(js), b"JSON") + js + rest
+    with open(path, "wb") as f:
+        f.write(out)
+    return True
 
 
 # ---------------------------------------------------------------------------
@@ -483,6 +617,12 @@ def main():
     me.update()
     moved = int((np.abs(closed - co).sum(axis=1) > 1e-5).sum())
     log("closed hands baked into the mesh (%d vertices curled into fists)" % moved)
+    # T-pose input for the 'PointL' morph target = fists everywhere, pointing LEFT hand
+    pointed_t = pointing_left_hand(co)
+    modified = np.abs(pointed_t - co).sum(axis=1) > 1e-6
+    t_input = closed.copy()
+    t_input[modified] = pointed_t[modified]
+    log("pointing morph: %d left-hand vertices reshaped (index straight, rest curled)" % int(modified.sum()))
     for bone in DEFORM_BONES:
         vg = mesh_obj.vertex_groups.new(name=bone)
         arr = weights[bone]
@@ -512,6 +652,8 @@ def main():
         set_pose(f"forearm.{s}", [(X, 0.40), (Y, sgn * 0.14)])   # 0.40 rad of forearm twist
         set_pose(f"hand.{s}", [(X, 1.12), (Y, sgn * 0.03)])      # + 1.12 rad wrist twist = palms inward
     bpy.context.view_layer.update()
+    # linear-blend-skinning matrices of the relaxed pose (for baking the PointL morph target)
+    M_def = {pb.name: pb.matrix @ pb.bone.matrix_local.inverted() for pb in rig.pose.bones if pb.name != "gaze_ctrl"}
     bpy.context.view_layer.objects.active = mesh_obj
     bpy.ops.object.modifier_apply(modifier=amod.name)       # bake relaxed pose into the mesh
     bpy.context.view_layer.objects.active = rig
@@ -525,6 +667,30 @@ def main():
     mesh_obj.parent = rig
     mesh_obj.matrix_parent_inverse = rig.matrix_world.inverted()
     log("relaxed rest pose baked (arms down)")
+
+    # ---- 4b. morph target 'PointL': left hand pointing (in the relaxed rest pose space) ----------
+    def lbs(tco):
+        res = np.zeros_like(tco)
+        for b in DEFORM_BONES:
+            w_b = weights[b]
+            idx = np.nonzero(w_b > 0.001)[0]
+            if len(idx) == 0:
+                continue
+            Mb = np.array(M_def[b], dtype=np.float64)
+            pts = tco[idx].astype(np.float64) @ Mb[:3, :3].T + Mb[:3, 3]
+            res[idx] += (pts * w_b[idx, None]).astype(np.float32)
+        return res
+
+    target_point = lbs(t_input)
+    bpy.context.view_layer.objects.active = mesh_obj
+    mesh_obj.shape_key_add(name="Basis", from_mix=False)
+    sk = mesh_obj.shape_key_add(name="PointL", from_mix=False)
+    sk.data.foreach_set("co", target_point.astype(np.float32).ravel())
+    sk.value = 0.0
+    me = mesh_obj.data
+    me.update()
+    delta = np.abs(target_point - closed)
+    log("morph target 'PointL' created (%d vertices moved, max delta %.3f)" % (int((delta.sum(axis=1) > 1e-5).sum()), float(delta.max())))
 
     # ---- 5. gaze custom properties + drivers (Blender-side parametric control) ----------
     rig["gaze_yaw"] = 0.0
@@ -548,7 +714,9 @@ def main():
 
     # ---- 6. actions -------------------------------------------------------------------------
     actions = build_actions(rig)
-    log("actions:", actions)
+    morph_action = build_point_morph_action(mesh_obj)
+    bpy.context.scene.frame_set(0)
+    log("actions:", actions, "| morph action:", morph_action.name)
 
     # ---- 7. texture optimisation (4K -> 2K base / 1K data maps, JPEG) ------------------------
     tmpdir = tempfile.mkdtemp(prefix="duck_ai_tex_")
@@ -675,6 +843,10 @@ def main():
         export_materials="EXPORT",
         export_image_format="AUTO",
     )
+    # merge the shape-key animation channels into the LeftNod animation
+    merged = merge_glb_animation(OUT_GLB, "LeftNod_ShapeKey", "LeftNod")
+    log("morph animation merged into LeftNod:", merged)
+
     os.makedirs(os.path.dirname(OUT_BLEND), exist_ok=True)
     try:
         bpy.context.preferences.filepaths.save_version = 0
@@ -693,8 +865,13 @@ def main():
         for s in a.get("samplers", []):
             acc = gltf["accessors"][s["input"]]
             dur = max(dur, float(acc.get("max", [0])[0]))
-        anims.append({"name": a.get("name"), "duration_s": round(dur, 3), "channels": len(a.get("channels", []))})
+        weight_ch = sum(1 for c in a.get("channels", []) if c.get("target", {}).get("path") == "weights")
+        anims.append({"name": a.get("name"), "duration_s": round(dur, 3), "channels": len(a.get("channels", [])),
+                      "weight_channels": weight_ch})
+    morph_targets = len(gltf["meshes"][0]["primitives"][0].get("targets", []) or [])
     summary = {
+        "morph_targets": morph_targets,
+        "morph_names": gltf["meshes"][0].get("extras", {}).get("targetNames"),
         "glb": OUT_GLB,
         "glb_mb": round(os.path.getsize(OUT_GLB) / 1048576, 2),
         "blend_mb": round(os.path.getsize(OUT_BLEND) / 1048576, 2),
