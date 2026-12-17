@@ -604,11 +604,15 @@ def build_actions(rig):
     # "finger gun" pointing: arm crosses in front of the chest, hand oriented absolutely with the
     # palm facing down/back (back of the glove towards the camera), index pointing to the LEFT OF
     # THE SCREEN and slightly up, thumb sticking up, the other three fingers curled into the palm.
+    # The whole hand is tilted UP too (like a "bang!" finger gun): index and fist point up-left
+    # at ~40 deg above the horizontal, following the thumb. The arm stays well in front of the body.
     POINT, T_point = chain_local_quats(rig, [
-        ("upper_arm.L", (0.10, -0.97, -0.20)),
-        ("forearm.L", (-0.86, -0.40, 0.24)),
+        ("upper_arm.L", (0.16, -0.97, -0.14)),
+        ("forearm.L", (-0.72, -0.42, 0.55)),
     ])
-    POINT["hand.L"] = hand_world_quat(rig, T_point, (-0.86, -0.30, 0.28), (0.0, 0.30, -0.95))
+    _f_gun = Vector((-0.72, -0.24, 0.65)).normalized()       # index direction: left and UP
+    _p_gun = Vector((0.05, 0.62, -0.55))                     # palm faces back/down, back of hand to camera
+    POINT["hand.L"] = hand_world_quat(rig, T_point, _f_gun, _p_gun)
     POINT["index_a.L"] = finger_l("index", "a", 0.0)     # index perfectly straight
     POINT["index_b.L"] = finger_l("index", "b", 0.0)
     for _f in ("middle", "ring", "pinky"):               # curled into the palm (left hand: negative Z)
@@ -675,8 +679,10 @@ def build_actions(rig):
     S = ub.bone.head_local.copy()
     L1 = (ub.bone.tail_local - ub.bone.head_local).length
     L2 = (fb0.bone.tail_local - fb0.bone.head_local).length
-    W = Vector((0.250, -0.055, 0.835))                     # wrist beside the head, with clearance
-    E = solve_elbow(S, W, L1, L2, (1.0, 0.40, -0.20))      # elbow out to the side (holding a phone)
+    # wrist clearly OUTSIDE the sleeve cuff (never buried in the sleeve) and with air between the
+    # hand and the head/neck: the glove sits beside the cheek, not on it
+    W = Vector((0.268, -0.060, 0.800))
+    E = solve_elbow(S, W, L1, L2, (1.0, 0.42, -0.35))      # elbow out and down (holding a phone)
     CALL, T_call = chain_local_quats(rig, [("upper_arm.L", E - S), ("forearm.L", W - E)])
     # "phone handset" hand orientation beside the ear (NOT touching the head):
     #   fingers/pinky aim inwards/down -> towards the MOUTH (clearly visible),
