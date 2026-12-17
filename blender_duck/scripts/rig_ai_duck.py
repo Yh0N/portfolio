@@ -150,8 +150,10 @@ def compute_weights(co):
     return w
 
 
-def close_hands(co):
-    """Curl the open AI hands (T-pose, fingers along +/-X, palm facing -Y) into relaxed fists.
+def relax_hands(co):
+    """Relax the open AI hands (T-pose, fingers along +/-X, palm facing -Y) into natural
+    hanging hands: fingers stay visible and separate but curve gently toward the palm,
+    the fan spread is slightly narrowed and the thumb relaxes inward.
 
     Works on a copy of the vertex coordinates; relies on the hand landmarks of this model:
     wrist ~x=0.345, knuckle line ~x=0.393, fingers x in [0.393, 0.45] / z in [0.60, 0.68],
@@ -163,34 +165,32 @@ def close_hands(co):
         y = out[:, 1].copy()
         z = out[:, 2].copy()
 
-        # ---- fingers: gather the fan spread and roll them into the palm ----
+        # ---- fingers: gentle relaxed curl (~48 deg at the tips) + slight closing of the fan ----
         x0, yc, L = 0.392, -0.032, 0.060
         zc = 0.641
         fingers = (x >= 0.386) & (x <= 0.462) & (z > 0.585) & (z < 0.684) & (y > -0.11) & (y < 0.03)
         dx = x[fingers] - x0
         dy = y[fingers] - yc
         d = np.clip(dx / L, 0.0, 1.25)
-        theta = 2.55 * np.clip(d, 0.0, 1.15) ** 1.25          # spiral curl up to ~146 deg
-        g = 1.0 - 0.55 * np.clip(d, 0.0, 1.0) ** 0.8           # close the spread toward the centre
+        theta = 0.84 * np.clip(d, 0.0, 1.15) ** 1.2            # soft curl, fingers clearly visible
+        g = 1.0 - 0.22 * np.clip(d, 0.0, 1.0) ** 0.8           # narrow the spread a little, keep gaps
         ct, st = np.cos(theta), np.sin(theta)
         x[fingers] = x0 + dx * ct + dy * st
         y[fingers] = yc - dx * st + dy * ct
         z[fingers] = zc + (z[fingers] - zc) * g
 
-        # ---- thumb: fold it across the curled fingers ----
+        # ---- thumb: relax slightly forward / inward ----
         thumb = (x > 0.340) & (x < 0.412) & (z >= 0.684) & (z < 0.745) & (y > -0.11) & (y < 0.03)
         w = np.clip((z[thumb] - 0.688) / 0.020, 0.0, 1.0)
         T = np.array([0.378, -0.038, 0.694])
         px = x[thumb] - T[0]
         py = y[thumb] - T[1]
         pz = z[thumb] - T[2]
-        # rotate about X by +1.05*w (thumb folds forward, toward the palm side)
-        a = 1.05 * w
+        a = 0.42 * w
         ca, sa = np.cos(a), np.sin(a)
         ry = py * ca - pz * sa
         rz = py * sa + pz * ca
-        # then about Z by +0.48*w (thumb moves toward the fingers, across the fist)
-        b = 0.48 * w
+        b = 0.16 * w
         cb, sb = np.cos(b), np.sin(b)
         rx = px * cb - ry * sb
         ry2 = px * sb + ry * cb
@@ -612,11 +612,11 @@ def main():
     co = co.reshape(n, 3)
     # weights are computed on the T-pose anatomy (straight fingers), then the hands are closed
     weights = compute_weights(co)
-    closed = close_hands(co)
+    closed = relax_hands(co)
     me.vertices.foreach_set("co", closed.ravel())
     me.update()
     moved = int((np.abs(closed - co).sum(axis=1) > 1e-5).sum())
-    log("closed hands baked into the mesh (%d vertices curled into fists)" % moved)
+    log("relaxed hands baked into the mesh (%d vertices softly curled, fingers visible)" % moved)
     # T-pose input for the 'PointL' morph target = fists everywhere, pointing LEFT hand
     pointed_t = pointing_left_hand(co)
     modified = np.abs(pointed_t - co).sum(axis=1) > 1e-6
