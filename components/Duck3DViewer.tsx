@@ -12,6 +12,7 @@ const MODEL_SCALE = 2.1;
 const ANIM_OPTIONS = [
   { id: "Idle", label: "Reposo (mira al ratón)", short: "Idle" },
   { id: "LookAround", label: "Mirar alrededor", short: "Mirar" },
+  { id: "LeftNod", label: "Mirar a la izquierda y asentir", short: "Asentir" },
 ] as const;
 
 type AnimName = (typeof ANIM_OPTIONS)[number]["id"];
@@ -19,9 +20,10 @@ type AnimName = (typeof ANIM_OPTIONS)[number]["id"];
 interface DuckModelProps {
   anim: AnimName;
   seq: number;
+  onFinished: () => void;
 }
 
-function DuckModel({ anim, seq }: DuckModelProps) {
+function DuckModel({ anim, seq, onFinished }: DuckModelProps) {
   const gltf = useGLTF(MODEL_URL);
   const scene = useMemo(() => gltf.scene, [gltf]);
   const mixer = useMemo(() => new THREE.AnimationMixer(scene), [scene]);
@@ -36,10 +38,13 @@ function DuckModel({ anim, seq }: DuckModelProps) {
   const current = useRef<THREE.AnimationAction | null>(null);
   const headBone = useMemo(() => scene.getObjectByName("head"), [scene]);
   const neckBone = useMemo(() => scene.getObjectByName("neck"), [scene]);
-  const look = useRef({ yaw: 0, pitch: 0 });
+  const look = useRef({ yaw: 0, pitch: 0, weight: 1 });
   const tmp = useMemo(() => ({ euler: new THREE.Euler(), quat: new THREE.Quaternion() }), []);
+  const finishedRef = useRef(onFinished);
+  finishedRef.current = onFinished;
 
-  // Reproduce la animación seleccionada con un crossfade suave
+  // Reproduce la animación seleccionada con un crossfade suave.
+  // "LeftNod" es un gesto de una sola vez (mirar a la izquierda y asentir).
   useEffect(() => {
     const next = actions[anim];
     if (!next) return;
@@ -49,18 +54,29 @@ function DuckModel({ anim, seq }: DuckModelProps) {
     next.enabled = true;
     next.setEffectiveTimeScale(1);
     next.setEffectiveWeight(1);
-    next.setLoop(THREE.LoopRepeat, Infinity);
-    next.clampWhenFinished = false;
+    if (anim === "LeftNod") {
+      next.setLoop(THREE.LoopOnce, 1);
+      next.clampWhenFinished = true;
+    } else {
+      next.setLoop(THREE.LoopRepeat, Infinity);
+      next.clampWhenFinished = false;
+    }
     next.fadeIn(0.25).play();
     if (prev && prev !== next) prev.fadeOut(0.25);
     current.current = next;
   }, [anim, seq, actions]);
 
+  // Al terminar el gesto volvemos automáticamente a Idle (con crossfade)
   useEffect(() => {
+    const handleFinished = (event: { action: THREE.AnimationAction }) => {
+      if (event.action === actions["LeftNod"]) finishedRef.current();
+    };
+    mixer.addEventListener("finished", handleFinished);
     return () => {
+      mixer.removeEventListener("finished", handleFinished);
       mixer.stopAllAction();
     };
-  }, [mixer]);
+  }, [mixer, actions]);
 
   useFrame((state, delta) => {
     mixer.update(delta);
@@ -74,15 +90,20 @@ function DuckModel({ anim, seq }: DuckModelProps) {
     look.current.yaw += (targetYaw - look.current.yaw) * damp;
     look.current.pitch += (targetPitch - look.current.pitch) * damp;
 
-    const t = state.clock.elapsedTime;
-    const yaw = look.current.yaw + Math.sin(t * 0.45) * 0.018;
-    const pitch = look.current.pitch + Math.sin(t * 0.8) * 0.010;
+    // Durante el gesto "LeftNod" la mirada al ratón se desvanece para que el asentimiento se vea limpio
+    const weightTarget = anim === "LeftNod" ? 0 : 1;
+    look.current.weight += (weightTarget - look.current.weight) * damp;
+    const w = look.current.weight;
 
-    if (neckBone) {
+    const t = state.clock.elapsedTime;
+    const yaw = (look.current.yaw + Math.sin(t * 0.45) * 0.018) * w;
+    const pitch = (look.current.pitch + Math.sin(t * 0.8) * 0.010) * w;
+
+    if (neckBone && w > 0.001) {
       tmp.euler.set(pitch * 0.35, yaw * 0.38, yaw * 0.08, "YXZ");
       neckBone.quaternion.multiply(tmp.quat.setFromEuler(tmp.euler));
     }
-    if (headBone) {
+    if (headBone && w > 0.001) {
       tmp.euler.set(pitch * 0.65, yaw * 0.62, 0, "YXZ");
       headBone.quaternion.multiply(tmp.quat.setFromEuler(tmp.euler));
     }
@@ -213,7 +234,7 @@ export default function Duck3DViewer() {
           aria-label="Animación"
           aria-hidden={!menuOpen}
           onKeyDown={onMenuKeyDown}
-          className={`absolute right-0 top-12 w-48 origin-top-right rounded-2xl border border-white/10 bg-[#17171a]/95 p-1.5 shadow-[0_24px_60px_-12px_rgba(0,0,0,0.85)] backdrop-blur-xl transition-all duration-150 ease-out motion-reduce:transition-none ${
+          className={`absolute right-0 top-12 w-64 origin-top-right rounded-2xl border border-white/10 bg-[#17171a]/95 p-1.5 shadow-[0_24px_60px_-12px_rgba(0,0,0,0.85)] backdrop-blur-xl transition-all duration-150 ease-out motion-reduce:transition-none ${
             menuOpen
               ? "visible translate-y-0 scale-100 opacity-100"
               : "invisible pointer-events-none -translate-y-1 scale-[0.97] opacity-0"
@@ -266,7 +287,13 @@ export default function Duck3DViewer() {
         <directionalLight position={[-4, 3, -3]} intensity={1.5} color="#E04902" />
         <pointLight position={[0, 2.5, 3]} intensity={8} color="#FF7A00" />
 
-        <DuckModel anim={anim.name} seq={anim.seq} />
+        <DuckModel
+          anim={anim.name}
+          seq={anim.seq}
+          onFinished={() =>
+            setAnim((prev) => (prev.name === "LeftNod" ? { name: "Idle", seq: prev.seq + 1 } : prev))
+          }
+        />
 
         <ContactShadows
           position={[0, 0.001, 0]}
