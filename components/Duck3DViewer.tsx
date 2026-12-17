@@ -13,9 +13,13 @@ const ANIM_OPTIONS = [
   { id: "Idle", label: "Reposo (mira al ratón)", short: "Idle" },
   { id: "LookAround", label: "Mirar alrededor", short: "Mirar" },
   { id: "LeftNod", label: "Mirar a la izquierda y asentir", short: "Asentir" },
+  { id: "CallMe", label: "Llamar (shaka al oído)", short: "Llamar" },
 ] as const;
 
 type AnimName = (typeof ANIM_OPTIONS)[number]["id"];
+
+// Gestos de una sola vez: se reproducen completos y vuelven solos a Idle
+const ONE_SHOT: ReadonlySet<AnimName> = new Set<AnimName>(["LeftNod", "CallMe"]);
 
 interface DuckModelProps {
   anim: AnimName;
@@ -44,7 +48,7 @@ function DuckModel({ anim, seq, onFinished }: DuckModelProps) {
   finishedRef.current = onFinished;
 
   // Reproduce la animación seleccionada con un crossfade suave.
-  // "LeftNod" es un gesto de una sola vez (mirar a la izquierda y asentir).
+  // LeftNod y CallMe son gestos de una sola vez.
   useEffect(() => {
     const next = actions[anim];
     if (!next) return;
@@ -54,7 +58,7 @@ function DuckModel({ anim, seq, onFinished }: DuckModelProps) {
     next.enabled = true;
     next.setEffectiveTimeScale(1);
     next.setEffectiveWeight(1);
-    if (anim === "LeftNod") {
+    if (ONE_SHOT.has(anim)) {
       next.setLoop(THREE.LoopOnce, 1);
       next.clampWhenFinished = true;
     } else {
@@ -66,10 +70,10 @@ function DuckModel({ anim, seq, onFinished }: DuckModelProps) {
     current.current = next;
   }, [anim, seq, actions]);
 
-  // Al terminar el gesto volvemos automáticamente a Idle (con crossfade)
+  // Al terminar un gesto volvemos automáticamente a Idle (con crossfade)
   useEffect(() => {
     const handleFinished = (event: { action: THREE.AnimationAction }) => {
-      if (event.action === actions["LeftNod"]) finishedRef.current();
+      if (event.action === actions["LeftNod"] || event.action === actions["CallMe"]) finishedRef.current();
     };
     mixer.addEventListener("finished", handleFinished);
     return () => {
@@ -90,8 +94,8 @@ function DuckModel({ anim, seq, onFinished }: DuckModelProps) {
     look.current.yaw += (targetYaw - look.current.yaw) * damp;
     look.current.pitch += (targetPitch - look.current.pitch) * damp;
 
-    // Durante el gesto "LeftNod" la mirada al ratón se desvanece para que el asentimiento se vea limpio
-    const weightTarget = anim === "LeftNod" ? 0 : 1;
+    // Durante los gestos (LeftNod, CallMe) la mirada al ratón se desvanece para verlos limpios
+    const weightTarget = ONE_SHOT.has(anim) ? 0 : 1;
     look.current.weight += (weightTarget - look.current.weight) * damp;
     const w = look.current.weight;
 
@@ -291,7 +295,7 @@ export default function Duck3DViewer() {
           anim={anim.name}
           seq={anim.seq}
           onFinished={() =>
-            setAnim((prev) => (prev.name === "LeftNod" ? { name: "Idle", seq: prev.seq + 1 } : prev))
+            setAnim((prev) => (ONE_SHOT.has(prev.name) ? { name: "Idle", seq: prev.seq + 1 } : prev))
           }
         />
 
