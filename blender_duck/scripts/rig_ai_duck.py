@@ -293,6 +293,53 @@ def build_actions(rig):
         look_pose(frame, yaw, pitch, roll, sway=sway)
     finish_action(act, 1, 241)
 
+    # ---------------- LOOK LEFT + NOD "yes, that one on the left" (5.5 s) ----------------
+    act = new_action(rig, "LeftNod")
+
+    def ack_pose(frame, yaw, pitch, roll, dz=0.0, sway=0.0):
+        rots = {
+            "spine": [(Z, yaw * 0.06), (X, 0.006 + abs(pitch) * 0.04)],
+            "chest": [(Z, yaw * 0.10), (X, pitch * 0.12)],
+            "neck": [(Z, yaw * 0.36), (X, pitch * 0.30), (Y, roll * 0.30)],
+            "head": [(Z, yaw * 0.64), (X, pitch * 0.70), (Y, roll * 0.70)],
+            "upper_arm.L": [(X, sway), (Y, 0.02)],
+            "upper_arm.R": [(X, -sway), (Y, -0.02)],
+            "forearm.L": [(X, -0.015)],
+            "forearm.R": [(X, -0.015)],
+        }
+        apply_and_key(rig, frame, rots, hips_dz=dz)
+
+    # (frame, yaw, pitch, roll, dz, sway)   yaw + = izquierda del pato, pitch + = abajo
+    ack = [
+        (1, 0.000, 0.000, 0.000, 0.000, 0.000),      # neutro
+        (6, -0.035, 0.022, -0.010, -0.001, 0.000),   # pequena anticipacion
+        (14, 0.300, -0.020, 0.020, 0.000, 0.004),    # gira hacia la izquierda
+        (22, 0.560, -0.055, 0.045, 0.000, 0.008),    # mira algo a la izquierda (arriba)
+        (28, 0.600, -0.045, 0.052, 0.000, 0.008),    # sostiene / descubre
+        (34, 0.585, -0.035, 0.055, 0.000, 0.006),
+        # asentimiento 1
+        (40, 0.575, 0.150, 0.045, -0.002, 0.004),
+        (46, 0.585, -0.060, 0.058, 0.001, 0.007),
+        # asentimiento 2 (un poco mas marcado)
+        (52, 0.570, 0.180, 0.048, -0.003, 0.003),
+        (58, 0.585, -0.055, 0.062, 0.001, 0.007),
+        # asentimiento 3 (mas suave)
+        (64, 0.578, 0.135, 0.050, -0.002, 0.004),
+        (70, 0.590, -0.030, 0.058, 0.001, 0.006),
+        # confirmacion: barbilla ligeramente arriba, cabeza ladeada
+        (78, 0.595, -0.045, 0.065, 0.000, 0.006),
+        (84, 0.590, -0.030, 0.060, 0.000, 0.005),
+        # regreso suave al centro
+        (96, 0.340, -0.010, 0.032, 0.000, 0.003),
+        (106, 0.070, 0.010, 0.006, 0.000, 0.000),
+        (112, -0.018, 0.004, -0.004, 0.000, -0.001),  # ligerisimo rebote
+        (118, 0.004, 0.000, 0.000, 0.000, 0.000),
+        (133, 0.000, 0.000, 0.000, 0.000, 0.000),     # fin = inicio
+    ]
+    for frame, yaw, pitch, roll, dz, sway in ack:
+        ack_pose(frame, yaw, pitch, roll, dz=dz, sway=sway)
+    finish_action(act, 1, 133)
+
     set_active_action(rig, "Idle")
     sc = bpy.context.scene
     sc.render.fps = FPS
@@ -310,7 +357,7 @@ def build_actions(rig):
     set_active_action(rig, "Idle")
     sc.frame_set(0)
     log("LookAround head yaw degrees (frame 47 left / 179 right):", yaw_check)
-    return {n: [float(bpy.data.actions[n].frame_start), float(bpy.data.actions[n].frame_end)] for n in ("Idle", "LookAround")}
+    return {n: [float(bpy.data.actions[n].frame_start), float(bpy.data.actions[n].frame_end)] for n in ("Idle", "LookAround", "LeftNod")}
 
 
 # ---------------------------------------------------------------------------
@@ -528,6 +575,9 @@ def main():
     previews.append(render("ai_duck_rest.png", frame=0))
     previews.append(render("ai_duck_look_left.png", frame=47, action="LookAround"))
     previews.append(render("ai_duck_look_right.png", frame=179, action="LookAround"))
+    # LeftNod: sosteniendo la mirada a la izquierda (f27) y en el punto bajo del asentimiento (f51)
+    previews.append(render("ai_duck_leftnod_look.png", frame=27, action="LeftNod"))
+    previews.append(render("ai_duck_leftnod_nod.png", frame=51, action="LeftNod"))
     wave_prev = os.path.join(PREVIEW_DIR, "ai_duck_wave.png")
     if os.path.exists(wave_prev):
         os.remove(wave_prev)

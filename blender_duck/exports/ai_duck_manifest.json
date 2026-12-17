@@ -1,7 +1,7 @@
 {
   "glb": "C:\\Users\\jhon1\\Desktop\\portafolio\\portfolio\\public\\3d\\duck_rigged.glb",
-  "glb_mb": 7.45,
-  "blend_mb": 4.98,
+  "glb_mb": 7.54,
+  "blend_mb": 5.0,
   "mesh_verts": 116484,
   "mesh_tris": 89780,
   "joints": 19,
@@ -25,6 +25,11 @@
     {
       "name": "Idle",
       "duration_s": 4.0,
+      "channels": 57
+    },
+    {
+      "name": "LeftNod",
+      "duration_s": 5.5,
       "channels": 57
     },
     {
@@ -53,7 +58,9 @@
   "previews": [
     "C:\\Users\\jhon1\\Desktop\\portafolio\\portfolio\\blender_duck\\renders\\ai_duck_rest.png",
     "C:\\Users\\jhon1\\Desktop\\portafolio\\portfolio\\blender_duck\\renders\\ai_duck_look_left.png",
-    "C:\\Users\\jhon1\\Desktop\\portafolio\\portfolio\\blender_duck\\renders\\ai_duck_look_right.png"
+    "C:\\Users\\jhon1\\Desktop\\portafolio\\portfolio\\blender_duck\\renders\\ai_duck_look_right.png",
+    "C:\\Users\\jhon1\\Desktop\\portafolio\\portfolio\\blender_duck\\renders\\ai_duck_leftnod_look.png",
+    "C:\\Users\\jhon1\\Desktop\\portafolio\\portfolio\\blender_duck\\renders\\ai_duck_leftnod_nod.png"
   ],
-  "seconds": 106.9
+  "seconds": 80.9
 }
