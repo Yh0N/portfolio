@@ -1,9 +1,10 @@
 "use client";
 
 import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
-import { Canvas, useFrame } from "@react-three/fiber";
+import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { useGLTF, ContactShadows, OrbitControls } from "@react-three/drei";
 import * as THREE from "three";
+import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 
 const MODEL_URL = "/3d/duck_rigged.glb";
 // El modelo original mide ~1.09 m; se escala para igualar el encuadre del visor.
@@ -46,6 +47,39 @@ function DuckModel({ anim, seq, onFinished }: DuckModelProps) {
   const tmp = useMemo(() => ({ euler: new THREE.Euler(), quat: new THREE.Quaternion() }), []);
   const finishedRef = useRef(onFinished);
   finishedRef.current = onFinished;
+  const gl = useThree((state) => state.gl);
+  const rootScene = useThree((state) => state.scene);
+
+  // Doble cara como en Blender (si no, Three.js descarta las caras traseras de los dedos finos
+  // del guante y parecen recortes de papel) + normales suaves.
+  useEffect(() => {
+    scene.traverse((obj) => {
+      const mesh = obj as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      mesh.frustumCulled = false;
+      const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+      mats.forEach((m) => {
+        if (m) {
+          m.side = THREE.DoubleSide;
+          m.needsUpdate = true;
+        }
+      });
+    });
+  }, [scene]);
+
+  // Entorno de estudio PBR generado localmente (sin descargas) para un sombreado como el de Blender
+  useEffect(() => {
+    const pmrem = new THREE.PMREMGenerator(gl);
+    const room = new RoomEnvironment();
+    const envRT = pmrem.fromScene(room, 0.04);
+    rootScene.environment = envRT.texture;
+    (rootScene as THREE.Scene & { environmentIntensity?: number }).environmentIntensity = 0.9;
+    return () => {
+      rootScene.environment = null;
+      envRT.dispose();
+      pmrem.dispose();
+    };
+  }, [gl, rootScene]);
 
   // Reproduce la animación seleccionada con un crossfade suave.
   // LeftNod y CallMe son gestos de una sola vez.
@@ -285,11 +319,11 @@ export default function Duck3DViewer() {
         camera={{ position: [0.68, 1.55, 5.45], fov: 36 }}
         className="w-full h-full cursor-grab active:cursor-grabbing"
       >
-        <ambientLight intensity={1.7} />
-        <hemisphereLight args={["#ffe6d5", "#2a1408", 1.1]} />
-        <directionalLight position={[3, 6, 4]} intensity={2.8} color="#ffffff" />
-        <directionalLight position={[-4, 3, -3]} intensity={1.5} color="#E04902" />
-        <pointLight position={[0, 2.5, 3]} intensity={8} color="#FF7A00" />
+        <ambientLight intensity={0.75} />
+        <hemisphereLight args={["#ffe6d5", "#2a1408", 0.55]} />
+        <directionalLight position={[3, 6, 4]} intensity={2.1} color="#ffffff" />
+        <directionalLight position={[-4, 3, -3]} intensity={1.0} color="#E04902" />
+        <pointLight position={[0, 2.5, 3]} intensity={4} color="#FF7A00" />
 
         <DuckModel
           anim={anim.name}
