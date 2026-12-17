@@ -1,16 +1,14 @@
 {
-  "morph_targets": 1,
-  "morph_names": [
-    "ShakaL"
-  ],
+  "morph_targets": 0,
+  "morph_names": null,
   "glb": "C:\\Users\\jhon1\\Desktop\\portafolio\\portfolio\\public\\3d\\duck_rigged.glb",
-  "glb_mb": 16.1,
-  "blend_mb": 14.62,
-  "mesh_verts": 215876,
-  "mesh_tris": 199511,
-  "joints": 19,
+  "glb_mb": 14.83,
+  "blend_mb": 9.99,
+  "mesh_verts": 216161,
+  "mesh_tris": 199923,
+  "joints": 39,
   "meshes": 1,
-  "materials": 1,
+  "materials": 2,
   "images": [
     [
       "Image_2_1024",
@@ -29,25 +27,25 @@
     {
       "name": "CallMe",
       "duration_s": 5.0,
-      "channels": 58,
-      "weight_channels": 1
+      "channels": 117,
+      "weight_channels": 0
     },
     {
       "name": "Idle",
       "duration_s": 4.0,
-      "channels": 57,
+      "channels": 117,
       "weight_channels": 0
     },
     {
       "name": "LeftNod",
       "duration_s": 5.5,
-      "channels": 57,
+      "channels": 117,
       "weight_channels": 0
     },
     {
       "name": "LookAround",
       "duration_s": 10.0,
-      "channels": 57,
+      "channels": 117,
       "weight_channels": 0
     }
   ],
@@ -78,5 +76,5 @@
     "C:\\Users\\jhon1\\Desktop\\portafolio\\portfolio\\blender_duck\\renders\\ai_duck_callme.png",
     "C:\\Users\\jhon1\\Desktop\\portafolio\\portfolio\\blender_duck\\renders\\ai_duck_callme_closeup.png"
   ],
-  "seconds": 115.1
+  "seconds": 78.9
 }

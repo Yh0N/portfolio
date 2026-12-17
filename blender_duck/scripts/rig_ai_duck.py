@@ -24,6 +24,7 @@ import sys
 import tempfile
 import time
 
+import bmesh
 import bpy
 import numpy as np
 from mathutils import Matrix, Quaternion, Vector
@@ -68,12 +69,114 @@ for _s, _x in (("L", 0.085), ("R", -0.085)):
     BONES.append((f"thigh.{_s}", (_x, 0.0, 0.43), (_x, 0.0, 0.255), "hips", False))
     BONES.append((f"shin.{_s}", (_x, 0.0, 0.255), (_x, 0.0, 0.085), f"thigh.{_s}", True))
     BONES.append((f"foot.{_s}", (_x, 0.0, 0.085), (_x, -0.13, 0.02), f"shin.{_s}", True))
+# finger layout in T-pose for the LEFT hand (+X side): name -> (base, mid, tip)
+FINGERS_L = {
+    "thumb":  ((0.350, -0.036, 0.686), (0.369, -0.046, 0.714), (0.388, -0.056, 0.742)),
+    "index":  ((0.400, -0.022, 0.683), (0.431, -0.022, 0.683), (0.462, -0.022, 0.683)),
+    "middle": ((0.401, -0.022, 0.661), (0.436, -0.022, 0.661), (0.470, -0.022, 0.661)),
+    "ring":   ((0.399, -0.022, 0.640), (0.431, -0.022, 0.640), (0.463, -0.022, 0.640)),
+    "pinky":  ((0.396, -0.022, 0.620), (0.422, -0.022, 0.620), (0.447, -0.022, 0.620)),
+}
+FINGER_RADIUS = {"thumb": 0.0150, "index": 0.0132, "middle": 0.0138, "ring": 0.0128, "pinky": 0.0115}
+
 for _s, _sign in (("L", 1.0), ("R", -1.0)):
     BONES.append((f"upper_arm.{_s}", (_sign * 0.115, -0.02, 0.655), (_sign * 0.235, -0.02, 0.655), "chest", False))
     BONES.append((f"forearm.{_s}", (_sign * 0.235, -0.02, 0.655), (_sign * 0.345, -0.02, 0.655), f"upper_arm.{_s}", True))
-    BONES.append((f"hand.{_s}", (_sign * 0.345, -0.02, 0.655), (_sign * 0.44, -0.02, 0.655), f"forearm.{_s}", True))
+    BONES.append((f"hand.{_s}", (_sign * 0.345, -0.02, 0.655), (_sign * 0.400, -0.02, 0.655), f"forearm.{_s}", True))
+    for _f, (_b, _m, _t) in FINGERS_L.items():
+        _B = (_sign * _b[0], _b[1], _b[2])
+        _M = (_sign * _m[0], _m[1], _m[2])
+        _T = (_sign * _t[0], _t[1], _t[2])
+        BONES.append((f"{_f}_a.{_s}", _B, _M, f"hand.{_s}", False))
+        BONES.append((f"{_f}_b.{_s}", _M, _T, f"{_f}_a.{_s}", True))
 BONE_ORDER = [b[0] for b in BONES]
 DEFORM_BONES = [b for b in BONE_ORDER if b != "gaze_ctrl"]
+
+
+# ---------------------------------------------------------------------------
+# solid procedural glove parts (T-pose). They replace the paper-thin AI gloves.
+# ---------------------------------------------------------------------------
+def make_glove_material():
+    m = bpy.data.materials.get("Glove_White") or bpy.data.materials.new("Glove_White")
+    m.use_nodes = True
+    b = next(n for n in m.node_tree.nodes if n.type == "BSDF_PRINCIPLED")
+    b.inputs["Base Color"].default_value = (0.90, 0.885, 0.85, 1.0)   # warm white like the AI feathers
+    b.inputs["Roughness"].default_value = 0.42
+    for key, val in (("Coat Weight", 0.14), ("Coat Roughness", 0.25), ("Specular IOR Level", 0.5)):
+        if key in b.inputs:
+            b.inputs[key].default_value = val
+    m.use_backface_culling = False
+    return m
+
+
+def _glove_finish(bm, name, material, loc=(0, 0, 0), rot=(0, 0, 0), scale=(1, 1, 1), bind=None):
+    me = bpy.data.meshes.new(name)
+    bm.to_mesh(me)
+    bm.free()
+    for p in me.polygons:
+        p.use_smooth = True
+    o = bpy.data.objects.new(name, me)
+    bpy.context.scene.collection.objects.link(o)
+    o.location = Vector(loc)
+    o.rotation_mode = "XYZ"
+    o.rotation_euler = rot
+    o.scale = Vector(scale)
+    me.materials.append(material)
+    o["bind"] = bind
+    return o
+
+
+def _glove_ellipsoid(name, material, center, radii, bind, segs=24, rings=16):
+    bm = bmesh.new()
+    bmesh.ops.create_uvsphere(bm, u_segments=segs, v_segments=rings, radius=1.0, calc_uvs=True)
+    return _glove_finish(bm, name, material, loc=center, scale=radii, bind=bind)
+
+
+def _glove_ellipsoid_between(name, material, p1, p2, rx, ry, extra, bind, segs=20, rings=14):
+    p1, p2 = Vector(p1), Vector(p2)
+    d = p2 - p1
+    q = d.normalized().to_track_quat("Z", "Y")
+    bm = bmesh.new()
+    bmesh.ops.create_uvsphere(bm, u_segments=segs, v_segments=rings, radius=1.0, calc_uvs=True)
+    return _glove_finish(bm, name, material, loc=(p1 + p2) / 2, rot=q.to_euler(),
+                         scale=(rx, ry, d.length / 2 + extra), bind=bind)
+
+
+def _glove_rounded_box(name, material, center, size, bevel, bind, seg=4):
+    bm = bmesh.new()
+    bmesh.ops.create_cube(bm, size=1.0, calc_uvs=True)
+    sx, sy, sz = size
+    for v in bm.verts:
+        v.co.x *= sx
+        v.co.y *= sy
+        v.co.z *= sz
+    bmesh.ops.bevel(bm, geom=list(bm.edges), offset=min(bevel, min(size) * 0.45), segments=seg, profile=0.5, affect="EDGES")
+    return _glove_finish(bm, name, material, loc=center, bind=bind)
+
+
+def build_gloves(material):
+    """Solid cartoon gloves in T-pose (palms facing -Y, fingers along +/-X). Each part is
+    rigidly bound to its finger bone (proximal 'a' / distal 'b') or to the hand bone."""
+    parts = []
+    for s, sgn in (("L", 1.0), ("R", -1.0)):
+        hand_bone = f"hand.{s}"
+        parts.append(_glove_rounded_box(f"Glove_{s}_Palm", material, (sgn * 0.369, -0.020, 0.655),
+                                        (0.080, 0.042, 0.080), 0.018, hand_bone))
+        parts.append(_glove_ellipsoid(f"Glove_{s}_Wrist", material, (sgn * 0.338, -0.020, 0.655),
+                                      (0.030, 0.031, 0.037), hand_bone))
+        for f, (b, m, t) in FINGERS_L.items():
+            r = FINGER_RADIUS[f]
+            B0 = Vector((sgn * b[0], b[1], b[2]))
+            M0 = Vector((sgn * m[0], m[1], m[2]))
+            T0 = Vector((sgn * t[0], t[1], t[2]))
+            d1 = (M0 - B0).normalized()
+            d2 = (T0 - M0).normalized()
+            back = 0.012 if f == "thumb" else 0.007
+            parts.append(_glove_ellipsoid_between(f"Glove_{s}_{f}_a", material, B0 - d1 * back, M0 + d1 * 0.004,
+                                                  r * 1.02, r * 0.95, 0.003, f"{f}_a.{s}"))
+            parts.append(_glove_ellipsoid_between(f"Glove_{s}_{f}_b", material, M0 - d2 * 0.004, T0 + d2 * 0.003,
+                                                  r * 0.99, r * 0.93, 0.004, f"{f}_b.{s}"))
+    return parts
 
 
 def ss(a, b, v):
@@ -149,6 +252,9 @@ def compute_weights(co):
     total = total + w["root"]
     for k in w:
         w[k] = (w[k] / total).astype(np.float32)
+    for b in DEFORM_BONES:          # finger bones are driven by the separate glove parts
+        if b not in w:
+            w[b] = np.zeros(n, dtype=np.float32)
     return w
 
 
@@ -471,12 +577,22 @@ def build_actions(rig):
     # The relaxed hand stays aligned with the forearm (no wrist twist -> no candy-wrapper), so the
     # whole cartoon glove is visible: palm towards the viewer, fingers pointing left and slightly up,
     # like saying "look at that over there". Relative to the relaxed rest pose of the rig.
-    POINT, _t = chain_local_quats(rig, [
+    # "finger gun" pointing: arm crosses in front of the chest, hand oriented absolutely with the
+    # palm facing down/back (back of the glove towards the camera), index pointing to the LEFT OF
+    # THE SCREEN and slightly up, thumb sticking up, the other three fingers curled into the palm.
+    POINT, T_point = chain_local_quats(rig, [
         ("upper_arm.L", (0.10, -0.97, -0.20)),
-        ("forearm.L", (-0.89, -0.38, 0.26)),
-        ("hand.L", (-0.89, -0.38, 0.26)),
+        ("forearm.L", (-0.86, -0.40, 0.24)),
     ])
-    log("pointing quats:", {k: [round(x, 3) for x in v] for k, v in POINT.items()})
+    POINT["hand.L"] = hand_world_quat(rig, T_point, (-0.86, -0.30, 0.28), (0.0, 0.30, -0.95))
+    POINT["index_a.L"] = Quaternion((0, 0, 1), 0.0)      # index straight
+    POINT["index_b.L"] = Quaternion((0, 0, 1), 0.0)
+    for _f in ("middle", "ring", "pinky"):               # curled into the palm (left hand: negative Z)
+        POINT[f"{_f}_a.L"] = Quaternion((0, 0, 1), -1.42)
+        POINT[f"{_f}_b.L"] = Quaternion((0, 0, 1), -1.55)
+    POINT["thumb_a.L"] = Quaternion((0, 0, 1), 0.0)      # thumb up
+    POINT["thumb_b.L"] = Quaternion((0, 0, 1), 0.0)
+    log("pointing overrides:", sorted(POINT.keys()))
 
     def ack_pose(frame, yaw, pitch, roll, dz=0.0, sway=0.0, point=0.0):
         rots = {
@@ -536,6 +652,14 @@ def build_actions(rig):
     CALL, T_call = chain_local_quats(rig, [("upper_arm.L", E - S), ("forearm.L", W - E)])
     # absolute hand orientation: fingers up, palm facing the viewer (thumb toward the ear, pinky out)
     CALL["hand.L"] = hand_world_quat(rig, T_call, (-0.10, -0.15, 0.98), (0.10, -0.98, -0.12))
+    # shaka sign: thumb + little finger stay extended, index/middle/ring closed into the palm
+    CALL["thumb_a.L"] = Quaternion((0, 0, 1), 0.0)
+    CALL["thumb_b.L"] = Quaternion((0, 0, 1), 0.0)
+    CALL["pinky_a.L"] = Quaternion((0, 0, 1), 0.0)
+    CALL["pinky_b.L"] = Quaternion((0, 0, 1), 0.0)
+    for _f in ("index", "middle", "ring"):
+        CALL[f"{_f}_a.L"] = Quaternion((0, 0, 1), -1.45)
+        CALL[f"{_f}_b.L"] = Quaternion((0, 0, 1), -1.55)
     log("call-me pose: elbow %s wrist %s" % ([round(v, 3) for v in E], [round(v, 3) for v in W]))
 
     def call_pose(frame, yaw, pitch, roll, s, dz=0.0, sway=0.0):
@@ -672,6 +796,18 @@ def main():
     me = mesh_obj.data
     log("imported: verts=%d tris=%d" % (len(me.vertices), len(me.polygons)))
 
+    # ---- 0. remove the original paper-thin AI gloves (beyond the sleeve cuffs) -----------------
+    # The AI gloves are a single-layer, flat shell that looks like paper in real-time rendering.
+    # They are cut away here (inside the cuffs) and replaced by solid procedural gloves below.
+    bm = bmesh.new()
+    bm.from_mesh(me)
+    old_faces = [f for f in bm.faces if abs(f.calc_center_median().x) > 0.336]
+    bmesh.ops.delete(bm, geom=old_faces, context="FACES")
+    bm.to_mesh(me)
+    bm.free()
+    me.update()
+    log("removed old thin AI gloves: %d faces" % len(old_faces))
+
     # ---- 1. decimate for the web ------------------------------------------------
     mod = mesh_obj.modifiers.new("Decimate", "DECIMATE")
     mod.decimate_type = "COLLAPSE"
@@ -718,29 +854,35 @@ def main():
     co = np.empty(n * 3, dtype=np.float32)
     me.vertices.foreach_get("co", co)
     co = co.reshape(n, 3)
-    # weights are computed on the T-pose anatomy (straight fingers), then the hands are closed
+    # procedural skin weights of the AI body (computed on its T-pose coordinates)
     weights = compute_weights(co)
-    closed = relax_hands(co)
-    me.vertices.foreach_set("co", closed.ravel())
-    me.update()
-    moved = int((np.abs(closed - co).sum(axis=1) > 1e-5).sum())
-    log("relaxed hands baked into the mesh (%d vertices softly curled, fingers visible)" % moved)
-    # T-pose input for the 'ShakaL' morph target (relaxed hands everywhere, LEFT hand = shaka)
-    shaka_t = shaka_left_hand(co)
-    modified = np.abs(shaka_t - co).sum(axis=1) > 1e-6
-    t_input = closed.copy()
-    t_input[modified] = shaka_t[modified]
-    log("shaka morph: %d left-hand vertices reshaped (thumb + little finger extended)" % int(modified.sum()))
     for bone in DEFORM_BONES:
-        vg = mesh_obj.vertex_groups.new(name=bone)
         arr = weights[bone]
+        if not arr.any():
+            continue
+        vg = mesh_obj.vertex_groups.new(name=bone)
         idx = np.nonzero(arr > 0.002)[0]
         for i in idx:
             vg.add([int(i)], float(arr[i]), "REPLACE")
+    log("weights assigned to body (avg influences %.2f)" % float((sum((weights[b] > 0.002) for b in DEFORM_BONES)).mean()))
+
+    # ---- 3b. solid procedural gloves merged into the same skinned mesh -------------------------
+    glove_parts = build_gloves(make_glove_material())
+    for o in glove_parts:
+        vg = o.vertex_groups.new(name=o["bind"])
+        vg.add(list(range(len(o.data.vertices))), 1.0, "REPLACE")
+    for o in bpy.context.selected_objects:
+        o.select_set(False)
+    for o in glove_parts:
+        o.select_set(True)
+    mesh_obj.select_set(True)
+    bpy.context.view_layer.objects.active = mesh_obj
+    bpy.ops.object.join()                       # body + gloves -> single skinned mesh (2 materials)
+    me = mesh_obj.data
     amod = mesh_obj.modifiers.new("Armature", "ARMATURE")
     amod.object = rig
     mesh_obj.parent = rig
-    log("weights assigned to %d groups (avg influences %.2f)" % (len(DEFORM_BONES), float((sum((weights[b] > 0.002) for b in DEFORM_BONES)).mean())))
+    log("solid gloves added and merged (%d parts, mesh now %d verts)" % (len(glove_parts), len(me.vertices)))
 
     # ---- 4. relaxed stance: arms hanging at the sides, palms facing INWARD, fists closed --------
     # T-pose hands have the palm facing -Y (forward) and fingers along +/-X. Lowering the arm
@@ -759,9 +901,20 @@ def main():
         set_pose(f"upper_arm.{s}", [(Y, sgn * arm_down), (Z, -sgn * 0.10)])
         set_pose(f"forearm.{s}", [(X, 0.40), (Y, sgn * 0.14)])   # 0.40 rad of forearm twist
         set_pose(f"hand.{s}", [(X, 1.12), (Y, sgn * 0.03)])      # + 1.12 rad wrist twist = palms inward
+        # relaxed fingers: soft natural curl towards the palm (negative local Z on the left hand)
+        for f, amount in (("index", 0.26), ("middle", 0.32), ("ring", 0.38), ("pinky", 0.46)):
+            pa = rig.pose.bones[f"{f}_a.{s}"]
+            pb_ = rig.pose.bones[f"{f}_b.{s}"]
+            pa.rotation_mode = "QUATERNION"
+            pa.rotation_quaternion = Quaternion((0, 0, 1), -sgn * amount)
+            pb_.rotation_mode = "QUATERNION"
+            pb_.rotation_quaternion = Quaternion((0, 0, 1), -sgn * amount * 1.25)
+        # thumb rests slightly turned in
+        for tb_name, amt in ((f"thumb_a.{s}", 0.12), (f"thumb_b.{s}", 0.16)):
+            tb = rig.pose.bones[tb_name]
+            tb.rotation_mode = "QUATERNION"
+            tb.rotation_quaternion = Quaternion((1, 0, 0), sgn * amt)
     bpy.context.view_layer.update()
-    # linear-blend-skinning matrices of the relaxed pose (used to bake the ShakaL morph target)
-    M_def = {pb.name: pb.matrix @ pb.bone.matrix_local.inverted() for pb in rig.pose.bones if pb.name != "gaze_ctrl"}
     bpy.context.view_layer.objects.active = mesh_obj
     bpy.ops.object.modifier_apply(modifier=amod.name)       # bake relaxed pose into the mesh
     bpy.context.view_layer.objects.active = rig
@@ -776,28 +929,8 @@ def main():
     mesh_obj.matrix_parent_inverse = rig.matrix_world.inverted()
     log("relaxed rest pose baked (arms down)")
 
-    # ---- 4b. morph target 'ShakaL': LEFT hand with thumb + little finger extended (in rest pose space) ----
-    def lbs(tco):
-        res = np.zeros_like(tco)
-        for b in DEFORM_BONES:
-            w_b = weights[b]
-            idx = np.nonzero(w_b > 0.001)[0]
-            if len(idx) == 0:
-                continue
-            Mb = np.array(M_def[b], dtype=np.float64)
-            pts = tco[idx].astype(np.float64) @ Mb[:3, :3].T + Mb[:3, 3]
-            res[idx] += (pts * w_b[idx, None]).astype(np.float32)
-        return res
-
-    target_shaka = lbs(t_input)
-    bpy.context.view_layer.objects.active = mesh_obj
-    mesh_obj.shape_key_add(name="Basis", from_mix=False)
-    sk = mesh_obj.shape_key_add(name="ShakaL", from_mix=False)
-    sk.data.foreach_set("co", target_shaka.astype(np.float32).ravel())
-    sk.value = 0.0
     me = mesh_obj.data
     me.update()
-    log("morph target 'ShakaL' created (%d hand vertices differ from the relaxed hand)" % int((np.linalg.norm(target_shaka - lbs(closed), axis=1) > 0.005).sum()))
 
     # ---- 5. gaze custom properties + drivers (Blender-side parametric control) ----------
     rig["gaze_yaw"] = 0.0
@@ -821,11 +954,8 @@ def main():
 
     # ---- 6. actions -------------------------------------------------------------------------
     actions = build_actions(rig)
-    # shaka morph is visible while the hand is raised to the ear during CallMe (0..120 frames)
-    morph_action = build_morph_action(mesh_obj, "ShakaL", "CallMe_ShapeKey",
-                                      [(0, 0.0), (6, 0.0), (11, 1.0), (89, 1.0), (99, 0.0), (120, 0.0)])
     bpy.context.scene.frame_set(0)
-    log("actions:", actions, "| morph action:", morph_action.name)
+    log("actions:", actions)
 
     # ---- 7. texture optimisation (4K -> 2K base / 1K data maps, JPEG) ------------------------
     tmpdir = tempfile.mkdtemp(prefix="duck_ai_tex_")
@@ -972,10 +1102,6 @@ def main():
         export_materials="EXPORT",
         export_image_format="AUTO",
     )
-    # merge the shape-key animation channels of CallMe into the armature CallMe animation
-    merged = merge_glb_animation(OUT_GLB, "CallMe_ShapeKey", "CallMe")
-    log("CallMe morph animation merged:", merged)
-
     os.makedirs(os.path.dirname(OUT_BLEND), exist_ok=True)
     try:
         bpy.context.preferences.filepaths.save_version = 0
