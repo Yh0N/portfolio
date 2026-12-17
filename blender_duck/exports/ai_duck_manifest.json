@@ -1,0 +1,59 @@
+{
+  "glb": "C:\\Users\\jhon1\\Desktop\\portafolio\\portfolio\\public\\3d\\duck_rigged.glb",
+  "glb_mb": 7.45,
+  "blend_mb": 4.98,
+  "mesh_verts": 116484,
+  "mesh_tris": 89780,
+  "joints": 19,
+  "meshes": 1,
+  "materials": 1,
+  "images": [
+    [
+      "Image_2_1024",
+      75
+    ],
+    [
+      "Image_0_2048",
+      1135
+    ],
+    [
+      "Image_1_1024",
+      205
+    ]
+  ],
+  "animations": [
+    {
+      "name": "Idle",
+      "duration_s": 4.0,
+      "channels": 57
+    },
+    {
+      "name": "LookAround",
+      "duration_s": 10.0,
+      "channels": 57
+    }
+  ],
+  "textures": [
+    [
+      "Image_0",
+      2048,
+      1135
+    ],
+    [
+      "Image_1",
+      1024,
+      205
+    ],
+    [
+      "Image_2",
+      1024,
+      75
+    ]
+  ],
+  "previews": [
+    "C:\\Users\\jhon1\\Desktop\\portafolio\\portfolio\\blender_duck\\renders\\ai_duck_rest.png",
+    "C:\\Users\\jhon1\\Desktop\\portafolio\\portfolio\\blender_duck\\renders\\ai_duck_look_left.png",
+    "C:\\Users\\jhon1\\Desktop\\portafolio\\portfolio\\blender_duck\\renders\\ai_duck_look_right.png"
+  ],
+  "seconds": 106.9
+}
