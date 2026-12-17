@@ -22,7 +22,7 @@ export default function Page() {
       <Experience />
       <Interests />
 
-      {/* Sección del modelo 3D animado en Blender */}
+      {/* Sección del personaje 3D animado en tiempo real */}
       <section className="py-20 px-6 max-w-5xl mx-auto">
         <header className="mb-10 text-center">
           <h2 className="text-4xl md:text-5xl font-extrabold text-white tracking-tight uppercase mb-3">
@@ -30,7 +30,7 @@ export default function Page() {
           </h2>
           <div className="h-1 w-20 bg-[#E04902] rounded-full mx-auto mb-4"></div>
           <p className="text-[#A1A1AA] text-base max-w-lg mx-auto">
-            Pato streetwear modelado, riggeado y animado en Blender 4.5: chaqueta polar, 22 huesos y 4 animaciones. Elige una y mueve el mouse.
+            Pato streetwear riggeado y animado en Blender: 19 huesos, animaciones en tiempo real y una mirada que sigue suavemente al ratón.
           </p>
         </header>
         <Duck3DViewer />

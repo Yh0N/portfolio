@@ -1,17 +1,17 @@
 "use client";
 
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { Canvas, useFrame } from "@react-three/fiber";
 import { useGLTF, ContactShadows, OrbitControls } from "@react-three/drei";
 import * as THREE from "three";
 
-const MODEL_URL = "/streetwear_duck_v4.glb";
+const MODEL_URL = "/3d/duck_rigged.glb";
+// El modelo original mide ~1.09 m; se escala para igualar el encuadre del visor.
+const MODEL_SCALE = 2.1;
 
 const ANIM_OPTIONS = [
-  { id: "LookAround", label: "Mirar" },
-  { id: "Idle", label: "Idle" },
-  { id: "Wave", label: "Saludar" },
-  { id: "Walk", label: "Caminar" },
+  { id: "Idle", label: "Reposo (mira al ratón)", short: "Idle" },
+  { id: "LookAround", label: "Mirar alrededor", short: "Mirar" },
 ] as const;
 
 type AnimName = (typeof ANIM_OPTIONS)[number]["id"];
@@ -19,10 +19,9 @@ type AnimName = (typeof ANIM_OPTIONS)[number]["id"];
 interface DuckModelProps {
   anim: AnimName;
   seq: number;
-  onFinished: () => void;
 }
 
-function DuckModel({ anim, seq, onFinished }: DuckModelProps) {
+function DuckModel({ anim, seq }: DuckModelProps) {
   const gltf = useGLTF(MODEL_URL);
   const scene = useMemo(() => gltf.scene, [gltf]);
   const mixer = useMemo(() => new THREE.AnimationMixer(scene), [scene]);
@@ -36,9 +35,9 @@ function DuckModel({ anim, seq, onFinished }: DuckModelProps) {
 
   const current = useRef<THREE.AnimationAction | null>(null);
   const headBone = useMemo(() => scene.getObjectByName("head"), [scene]);
+  const neckBone = useMemo(() => scene.getObjectByName("neck"), [scene]);
   const look = useRef({ yaw: 0, pitch: 0 });
-  const finishedRef = useRef(onFinished);
-  finishedRef.current = onFinished;
+  const tmp = useMemo(() => ({ euler: new THREE.Euler(), quat: new THREE.Quaternion() }), []);
 
   // Reproduce la animación seleccionada con un crossfade suave
   useEffect(() => {
@@ -50,91 +49,209 @@ function DuckModel({ anim, seq, onFinished }: DuckModelProps) {
     next.enabled = true;
     next.setEffectiveTimeScale(1);
     next.setEffectiveWeight(1);
-    if (anim === "Wave") {
-      next.setLoop(THREE.LoopOnce, 1);
-      next.clampWhenFinished = true;
-    } else {
-      next.setLoop(THREE.LoopRepeat, Infinity);
-      next.clampWhenFinished = false;
-    }
+    next.setLoop(THREE.LoopRepeat, Infinity);
+    next.clampWhenFinished = false;
     next.fadeIn(0.25).play();
     if (prev && prev !== next) prev.fadeOut(0.25);
     current.current = next;
   }, [anim, seq, actions]);
 
-  // Al terminar "Saludar" volvemos automáticamente a Idle
   useEffect(() => {
-    const handleFinished = (event: { action: THREE.AnimationAction }) => {
-      if (event.action === actions["Wave"]) finishedRef.current();
-    };
-    mixer.addEventListener("finished", handleFinished);
     return () => {
-      mixer.removeEventListener("finished", handleFinished);
       mixer.stopAllAction();
     };
-  }, [mixer, actions]);
+  }, [mixer]);
 
   useFrame((state, delta) => {
     mixer.update(delta);
 
-    // Seguimiento de la cabeza hacia el puntero (extra sobre la animación activa)
+    // Mirada al ratón: giro suave (damped) repartido entre cuello (38 %) y cabeza (62 %),
+    // aplicado encima de la animación activa para que nunca haya saltos.
+    const dt = Math.min(delta, 0.05);
+    const damp = 1 - Math.exp(-7.5 * dt);
+    const targetYaw = THREE.MathUtils.clamp(state.mouse.x * 0.62, -0.62, 0.62);
+    const targetPitch = THREE.MathUtils.clamp(-state.mouse.y * 0.30, -0.26, 0.26);
+    look.current.yaw += (targetYaw - look.current.yaw) * damp;
+    look.current.pitch += (targetPitch - look.current.pitch) * damp;
+
+    const t = state.clock.elapsedTime;
+    const yaw = look.current.yaw + Math.sin(t * 0.45) * 0.018;
+    const pitch = look.current.pitch + Math.sin(t * 0.8) * 0.010;
+
+    if (neckBone) {
+      tmp.euler.set(pitch * 0.35, yaw * 0.38, yaw * 0.08, "YXZ");
+      neckBone.quaternion.multiply(tmp.quat.setFromEuler(tmp.euler));
+    }
     if (headBone) {
-      const targetYaw = THREE.MathUtils.clamp(state.mouse.x * 0.55, -0.5, 0.5);
-      const targetPitch = THREE.MathUtils.clamp(-state.mouse.y * 0.25, -0.22, 0.22);
-      look.current.yaw = THREE.MathUtils.lerp(look.current.yaw, targetYaw, 0.08);
-      look.current.pitch = THREE.MathUtils.lerp(look.current.pitch, targetPitch, 0.08);
-      const extra = new THREE.Quaternion().setFromEuler(
-        new THREE.Euler(look.current.pitch, look.current.yaw, 0, "YXZ")
-      );
-      headBone.quaternion.multiply(extra);
+      tmp.euler.set(pitch * 0.65, yaw * 0.62, 0, "YXZ");
+      headBone.quaternion.multiply(tmp.quat.setFromEuler(tmp.euler));
     }
   });
 
-  return <primitive object={scene} />;
+  return (
+    <group scale={MODEL_SCALE}>
+      <primitive object={scene} />
+    </group>
+  );
+}
+
+function DotsIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+      <circle cx="8" cy="3" r="1.5" />
+      <circle cx="8" cy="8" r="1.5" />
+      <circle cx="8" cy="13" r="1.5" />
+    </svg>
+  );
 }
 
 export default function Duck3DViewer() {
-  const [anim, setAnim] = useState<{ name: AnimName; seq: number }>({ name: "LookAround", seq: 0 });
+  const [anim, setAnim] = useState<{ name: AnimName; seq: number }>({ name: "Idle", seq: 0 });
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuId = useId();
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const itemRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const focusFirstOnOpen = useRef(false);
 
-  const play = (name: AnimName) => {
+  const activeOption = ANIM_OPTIONS.find((opt) => opt.id === anim.name) ?? ANIM_OPTIONS[0];
+
+  const closeMenu = useCallback((restoreFocus = false) => {
+    setMenuOpen(false);
+    if (restoreFocus) triggerRef.current?.focus({ preventScroll: true });
+  }, []);
+
+  const choose = (name: AnimName) => {
     setAnim((prev) => ({ name, seq: prev.seq + 1 }));
+    setMenuOpen(false);
+    triggerRef.current?.focus({ preventScroll: true });
+  };
+
+  // Cierre al hacer clic fuera y foco inicial cuando el menú se abre con teclado
+  useEffect(() => {
+    if (!menuOpen) return;
+    if (focusFirstOnOpen.current) {
+      focusFirstOnOpen.current = false;
+      itemRefs.current[0]?.focus({ preventScroll: true });
+    }
+    const onPointerDown = (event: PointerEvent) => {
+      if (wrapRef.current && !wrapRef.current.contains(event.target as Node)) setMenuOpen(false);
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+    return () => document.removeEventListener("pointerdown", onPointerDown);
+  }, [menuOpen]);
+
+  const onTriggerKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>) => {
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      focusFirstOnOpen.current = true;
+      setMenuOpen(true);
+    } else if (event.key === "Escape" && menuOpen) {
+      event.preventDefault();
+      closeMenu(true);
+    } else if (event.key === "Tab") {
+      setMenuOpen(false);
+    }
+  };
+
+  const onMenuKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    const count = ANIM_OPTIONS.length;
+    const current = itemRefs.current.findIndex((el) => el === document.activeElement);
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      const dir = event.key === "ArrowDown" ? 1 : -1;
+      const base = current < 0 ? (dir === 1 ? -1 : 0) : current;
+      itemRefs.current[(base + dir + count) % count]?.focus({ preventScroll: true });
+    } else if (event.key === "Home") {
+      event.preventDefault();
+      itemRefs.current[0]?.focus({ preventScroll: true });
+    } else if (event.key === "End") {
+      event.preventDefault();
+      itemRefs.current[count - 1]?.focus({ preventScroll: true });
+    } else if (event.key === "Escape") {
+      event.preventDefault();
+      closeMenu(true);
+    } else if (event.key === "Tab") {
+      setMenuOpen(false);
+    }
   };
 
   return (
-    <div className="w-full h-[600px] relative rounded-3xl overflow-hidden bg-gradient-to-b from-[#18181B] to-[#121214] border border-[#27272A] shadow-2xl">
+    <div className="w-full h-[600px] relative rounded-3xl overflow-hidden bg-[#111113] border border-white/[0.06] shadow-2xl">
       {/* Badge */}
-      <div className="absolute top-6 left-6 z-10 flex items-center gap-2 bg-[#121214]/80 backdrop-blur-md px-4 py-2 rounded-full border border-[#27272A]">
-        <span className="w-2.5 h-2.5 rounded-full bg-[#E04902] animate-pulse"></span>
-        <span className="text-xs font-mono uppercase tracking-wider text-white">
+      <div className="pointer-events-none absolute top-6 left-6 z-10 flex items-center gap-2 rounded-full border border-white/10 bg-[#121214]/80 px-4 py-2 backdrop-blur-md">
+        <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-[#E04902]" />
+        <span className="font-mono text-xs uppercase tracking-wider text-white">
           Blender 4.5 · GLB animado en tiempo real
         </span>
       </div>
 
-      <div className="absolute bottom-20 left-1/2 -translate-x-1/2 z-10 w-full text-center px-4 pointer-events-none">
-        <p className="text-[11px] text-[#A1A1AA] font-mono">
-          Mueve el mouse para interactuar con la cabeza del pato
-        </p>
-      </div>
+      {/* Menú de animaciones: un solo botón de tres puntos */}
+      <div ref={wrapRef} className="absolute top-5 right-5 z-20">
+        <button
+          ref={triggerRef}
+          type="button"
+          aria-haspopup="menu"
+          aria-expanded={menuOpen}
+          aria-controls={menuId}
+          aria-label={`Opciones de animación (actual: ${activeOption.short})`}
+          title="Animaciones"
+          onClick={() => setMenuOpen((open) => !open)}
+          onKeyDown={onTriggerKeyDown}
+          className={`flex h-10 w-10 items-center justify-center rounded-full border border-white/10 backdrop-blur-md transition-colors duration-200 hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E04902] cursor-pointer ${
+            menuOpen ? "bg-white/10 text-white" : "bg-white/[0.04] text-white/65"
+          }`}
+        >
+          <span className={`transition-transform duration-200 motion-reduce:transition-none ${menuOpen ? "rotate-90" : ""}`}>
+            <DotsIcon />
+          </span>
+        </button>
 
-      {/* Selector de animaciones */}
-      <div className="absolute bottom-6 left-1/2 -translate-x-1/2 z-10 flex items-center gap-1 bg-[#121214]/80 backdrop-blur-md p-1.5 rounded-full border border-[#27272A]">
-        {ANIM_OPTIONS.map((opt) => {
-          const active = anim.name === opt.id;
-          return (
-            <button
-              key={opt.id}
-              type="button"
-              onClick={() => play(opt.id)}
-              className={`px-4 py-1.5 rounded-full text-xs font-semibold tracking-wide transition-all cursor-pointer ${
-                active
-                  ? "bg-[#E04902] text-white shadow-lg shadow-[#E04902]/30"
-                  : "text-[#A1A1AA] hover:text-white"
-              }`}
-            >
-              {opt.label}
-            </button>
-          );
-        })}
+        <div
+          id={menuId}
+          role="menu"
+          aria-label="Animación"
+          aria-hidden={!menuOpen}
+          onKeyDown={onMenuKeyDown}
+          className={`absolute right-0 top-12 w-48 origin-top-right rounded-2xl border border-white/10 bg-[#17171a]/95 p-1.5 shadow-[0_24px_60px_-12px_rgba(0,0,0,0.85)] backdrop-blur-xl transition-all duration-150 ease-out motion-reduce:transition-none ${
+            menuOpen
+              ? "visible translate-y-0 scale-100 opacity-100"
+              : "invisible pointer-events-none -translate-y-1 scale-[0.97] opacity-0"
+          }`}
+        >
+          <p className="px-3 pt-2 pb-1.5 text-[10px] font-mono uppercase tracking-[0.18em] text-white/35">
+            Animación
+          </p>
+          {ANIM_OPTIONS.map((opt, index) => {
+            const active = anim.name === opt.id;
+            return (
+              <button
+                key={opt.id}
+                ref={(el) => {
+                  itemRefs.current[index] = el;
+                }}
+                type="button"
+                role="menuitemradio"
+                aria-checked={active}
+                tabIndex={menuOpen ? 0 : -1}
+                onClick={() => choose(opt.id)}
+                className={`flex w-full items-center justify-between gap-3 rounded-xl px-3 py-2 text-sm transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E04902] cursor-pointer ${
+                  active
+                    ? "bg-white/[0.07] text-white"
+                    : "text-[#A1A1AA] hover:bg-white/[0.05] hover:text-white focus:bg-white/[0.05] focus:text-white"
+                }`}
+              >
+                <span>{opt.label}</span>
+                <span
+                  aria-hidden="true"
+                  className={`h-1.5 w-1.5 shrink-0 rounded-full transition-colors duration-150 ${
+                    active ? "bg-[#E04902]" : "bg-transparent"
+                  }`}
+                />
+              </button>
+            );
+          })}
+        </div>
       </div>
 
       <Canvas
@@ -149,13 +266,7 @@ export default function Duck3DViewer() {
         <directionalLight position={[-4, 3, -3]} intensity={1.5} color="#E04902" />
         <pointLight position={[0, 2.5, 3]} intensity={8} color="#FF7A00" />
 
-        <DuckModel
-          anim={anim.name}
-          seq={anim.seq}
-          onFinished={() =>
-            setAnim((prev) => (prev.name === "Wave" ? { name: "Idle", seq: prev.seq + 1 } : prev))
-          }
-        />
+        <DuckModel anim={anim.name} seq={anim.seq} />
 
         <ContactShadows
           position={[0, 0.001, 0]}
@@ -175,6 +286,13 @@ export default function Duck3DViewer() {
           target={[0, 1.08, 0]}
         />
       </Canvas>
+
+      {/* Hint */}
+      <div className="pointer-events-none absolute bottom-6 left-1/2 z-10 w-full -translate-x-1/2 px-4 text-center">
+        <p className="font-mono text-[11px] text-[#A1A1AA]">
+          Mueve el mouse: el pato te mira · arrastra para girar la cámara
+        </p>
+      </div>
     </div>
   );
 }
