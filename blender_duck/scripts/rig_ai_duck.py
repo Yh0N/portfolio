@@ -26,7 +26,7 @@ import time
 
 import bpy
 import numpy as np
-from mathutils import Quaternion, Vector
+from mathutils import Matrix, Quaternion, Vector
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PROJECT = os.path.dirname(HERE)                      # blender_duck/
@@ -336,8 +336,10 @@ def build_actions(rig):
         (118, 0.004, 0.000, 0.000, 0.000, 0.000),
         (133, 0.000, 0.000, 0.000, 0.000, 0.000),     # fin = inicio
     ]
+    # NOTE: the gesture looks to the LEFT OF THE SCREEN (the duck's own right, yaw < 0),
+    # which is "the other left" the user asked for. Signs are flipped on yaw/roll/sway.
     for frame, yaw, pitch, roll, dz, sway in ack:
-        ack_pose(frame, yaw, pitch, roll, dz=dz, sway=sway)
+        ack_pose(frame, -yaw, pitch, -roll, dz=dz, sway=-sway)
     finish_action(act, 1, 133)
 
     set_active_action(rig, "Idle")
@@ -432,20 +434,46 @@ def main():
     mesh_obj.parent = rig
     log("weights assigned to %d groups (avg influences %.2f)" % (len(DEFORM_BONES), float((sum((weights[b] > 0.002) for b in DEFORM_BONES)).mean())))
 
-    # ---- 4. relax arms: pose down, bake as new rest pose --------------------------------
-    def set_pose(name, quats):
-        pb = rig.pose.bones[name]
-        pb.rotation_mode = "QUATERNION"
-        q = Quaternion((1, 0, 0, 0))
-        for axis, ang in quats:
-            q = q @ q_axis(pb, axis, ang)
-        pb.rotation_quaternion = q
+    # ---- 4. relaxed stance: hands tucked into the front pocket (two-bone IK) ------------
+    def solve_elbow(S, W, L1, L2, pole):
+        """Two-bone IK: shoulder S, wrist target W, pole vector hint -> elbow position."""
+        S, W, pole = Vector(S), Vector(W), Vector(pole)
+        delta = W - S
+        d = min(delta.length, (L1 + L2) * 0.999)
+        u = delta.normalized()
+        a = (L1 * L1 - L2 * L2 + d * d) / (2.0 * d)
+        h = math.sqrt(max(L1 * L1 - a * a, 0.0))
+        p = pole - u * pole.dot(u)
+        v = p.normalized() if p.length > 1e-6 else Vector((1, 0, 0))
+        return S + u * a + v * h
 
-    arm_down = 1.16    # rad (~66.5 deg) lowers the T-pose arms along the body
+    def aim_bone(pb, direction):
+        """Rotate pose bone (in armature space, about its head) so it points along direction."""
+        bpy.context.view_layer.update()
+        M = pb.matrix.copy()
+        cur = (M.to_3x3() @ Vector((0, 1, 0))).normalized()
+        q = cur.rotation_difference(Vector(direction).normalized())
+        head = M.to_translation()
+        pb.matrix = Matrix.Translation(head) @ q.to_matrix().to_4x4() @ Matrix.Translation(-head) @ M
+        bpy.context.view_layer.update()
+
+    pocket_log = []
     for s, sgn in (("L", 1.0), ("R", -1.0)):
-        set_pose(f"upper_arm.{s}", [(Y, sgn * arm_down), (Z, -sgn * 0.10)])
-        set_pose(f"forearm.{s}", [(Y, sgn * 0.16), (X, -0.10)])
-        set_pose(f"hand.{s}", [(Y, sgn * 0.05)])
+        ub = rig.pose.bones[f"upper_arm.{s}"]
+        fb = rig.pose.bones[f"forearm.{s}"]
+        hb = rig.pose.bones[f"hand.{s}"]
+        S = ub.bone.head_local.copy()                          # T-pose shoulder
+        L1 = (ub.bone.tail_local - ub.bone.head_local).length
+        L2 = (fb.bone.tail_local - fb.bone.head_local).length
+        W = Vector((sgn * 0.072, -0.103, 0.480))               # wrist right at the front pocket opening
+        E = solve_elbow(S, W, L1, L2, (sgn * 1.0, 0.30, 0.05))  # elbows slightly out and back
+        d_hand = Vector((-sgn * 0.35, 0.72, -0.60)).normalized()  # hand dives inside the jacket belly (pocket)
+        for pb, d in ((ub, E - S), (fb, W - E), (hb, d_hand)):
+            pb.rotation_mode = "QUATERNION"
+            aim_bone(pb, d)
+        bpy.context.view_layer.update()
+        pocket_log.append((s, [round(v, 3) for v in fb.head], [round(v, 3) for v in fb.tail], [round(v, 3) for v in hb.tail]))
+    log("pocket pose [side, elbow, wrist, fingertip]:", pocket_log)
     bpy.context.view_layer.update()
     bpy.context.view_layer.objects.active = mesh_obj
     bpy.ops.object.modifier_apply(modifier=amod.name)       # bake relaxed pose into the mesh
@@ -544,7 +572,7 @@ def main():
     cam_data.lens = 58
     cam = bpy.data.objects.new("PreviewCam", cam_data)
     studio.objects.link(cam)
-    cam.location = Vector((0.82, -2.55, 0.78))
+    cam.location = Vector((0.42, -2.68, 0.80))
     cam.rotation_euler = (Vector((0, 0, 0.56)) - cam.location).to_track_quat("-Z", "Y").to_euler()
     sc.camera = cam
     sc.render.engine = "BLENDER_EEVEE_NEXT"
