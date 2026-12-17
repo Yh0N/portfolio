@@ -391,6 +391,17 @@ def hand_world_quat(rig, T_parent, f, p):
     return (R.inverted() @ T_parent.to_matrix().inverted() @ Qw @ Rt).to_quaternion()
 
 
+def tpose_axis_quat(v_from, w_to):
+    """Local quaternion (for a finger/thumb bone created along `v_from` in T-pose with roll 0)
+    that rotates its T-pose direction towards `w_to` (both expressed in the T-pose hand frame:
+    +X fingers, -Y palm normal, +Z thumb side)."""
+    v = Vector(v_from).normalized()
+    w = Vector(w_to).normalized()
+    Q = v.rotation_difference(w).to_matrix()
+    Rtp = bpy.types.Bone.MatrixFromAxisRoll(v, 0.0).to_3x3()
+    return (Rtp.inverted() @ Q @ Rtp).to_quaternion()
+
+
 def solve_elbow(S, W, L1, L2, pole):
     """Two-bone IK: shoulder S, wrist target W, pole vector hint -> elbow position."""
     S, W, pole = Vector(S), Vector(W), Vector(pole)
@@ -571,6 +582,19 @@ def build_actions(rig):
         look_pose(frame, yaw, pitch, roll, sway=sway)
     finish_action(act, 1, 241)
 
+    # The relaxed rest pose already holds a soft finger curl (baked into the rest pose).
+    # finger_l() returns the local override (left hand) so a finger reaches `net` radians
+    # relative to the straight T-pose (negative = curled towards the palm, 0 = straight).
+    RELAX_CURL = {"index": (0.26, 0.325), "middle": (0.32, 0.40), "ring": (0.38, 0.475), "pinky": (0.46, 0.575)}
+
+    def finger_l(f, part, net):
+        rest = RELAX_CURL[f][0 if part == "a" else 1]
+        return Quaternion((0, 0, 1), net + rest)
+
+    def thumb_rest_undo(part):
+        # cancels the slight thumb relaxation applied when baking the rest pose
+        return Quaternion((1, 0, 0), -0.12 if part == "a" else -0.16)
+
     # ---------------- LOOK LEFT + NOD "yes, that one" + POINT with the left hand (5.5 s) ----------
     act = new_action(rig, "LeftNod")
     # Left arm raised across the chest aiming to the LEFT OF THE SCREEN (the duck's own right).
@@ -585,13 +609,17 @@ def build_actions(rig):
         ("forearm.L", (-0.86, -0.40, 0.24)),
     ])
     POINT["hand.L"] = hand_world_quat(rig, T_point, (-0.86, -0.30, 0.28), (0.0, 0.30, -0.95))
-    POINT["index_a.L"] = Quaternion((0, 0, 1), 0.0)      # index straight
-    POINT["index_b.L"] = Quaternion((0, 0, 1), 0.0)
+    POINT["index_a.L"] = finger_l("index", "a", 0.0)     # index perfectly straight
+    POINT["index_b.L"] = finger_l("index", "b", 0.0)
     for _f in ("middle", "ring", "pinky"):               # curled into the palm (left hand: negative Z)
-        POINT[f"{_f}_a.L"] = Quaternion((0, 0, 1), -1.42)
-        POINT[f"{_f}_b.L"] = Quaternion((0, 0, 1), -1.55)
-    POINT["thumb_a.L"] = Quaternion((0, 0, 1), 0.0)      # thumb up
-    POINT["thumb_b.L"] = Quaternion((0, 0, 1), 0.0)
+        POINT[f"{_f}_a.L"] = finger_l(_f, "a", -1.45)
+        POINT[f"{_f}_b.L"] = finger_l(_f, "b", -1.60)
+    # thumb clearly sticking UP like a finger gun: rotate the thumb from its T-pose slant to "up"
+    _v_thumb = Vector(FINGERS_L["thumb"][2]) - Vector(FINGERS_L["thumb"][0])
+    # "hammer" of the finger gun: in the hand frame the thumb is cocked up/back, which lands
+    # clearly UP in world space (visible above the fist from the viewer's angle)
+    POINT["thumb_a.L"] = thumb_rest_undo("a") @ tpose_axis_quat(_v_thumb, (0.02, 0.78, 0.62))
+    POINT["thumb_b.L"] = thumb_rest_undo("b")
     log("pointing overrides:", sorted(POINT.keys()))
 
     def ack_pose(frame, yaw, pitch, roll, dz=0.0, sway=0.0, point=0.0):
@@ -647,22 +675,28 @@ def build_actions(rig):
     S = ub.bone.head_local.copy()
     L1 = (ub.bone.tail_local - ub.bone.head_local).length
     L2 = (fb0.bone.tail_local - fb0.bone.head_local).length
-    W = Vector((0.180, -0.090, 0.808))                     # wrist right beside the left cheek / ear
-    E = solve_elbow(S, W, L1, L2, (1.0, 0.25, -0.45))      # elbow out, slightly forward and down
+    W = Vector((0.250, -0.055, 0.835))                     # wrist beside the head, with clearance
+    E = solve_elbow(S, W, L1, L2, (1.0, 0.40, -0.20))      # elbow out to the side (holding a phone)
     CALL, T_call = chain_local_quats(rig, [("upper_arm.L", E - S), ("forearm.L", W - E)])
-    # absolute hand orientation: fingers up, palm facing the viewer (thumb toward the ear, pinky out)
-    CALL["hand.L"] = hand_world_quat(rig, T_call, (-0.10, -0.15, 0.98), (0.10, -0.98, -0.12))
-    # shaka sign: thumb + little finger stay extended, index/middle/ring closed into the palm
-    CALL["thumb_a.L"] = Quaternion((0, 0, 1), 0.0)
-    CALL["thumb_b.L"] = Quaternion((0, 0, 1), 0.0)
-    CALL["pinky_a.L"] = Quaternion((0, 0, 1), 0.0)
-    CALL["pinky_b.L"] = Quaternion((0, 0, 1), 0.0)
-    for _f in ("index", "middle", "ring"):
-        CALL[f"{_f}_a.L"] = Quaternion((0, 0, 1), -1.45)
-        CALL[f"{_f}_b.L"] = Quaternion((0, 0, 1), -1.55)
+    # "phone handset" hand orientation beside the ear (NOT touching the head):
+    #   fingers/pinky aim inwards/down -> towards the MOUTH (clearly visible),
+    #   thumb side points up and inwards -> towards the EAR,
+    #   back of the glove faces the viewer.
+    _f = Vector((-0.74, -0.26, -0.62)).normalized()        # pinky / fingers direction
+    _t = Vector((-0.38, -0.22, 0.90)).normalized()         # thumb direction (in the hand frame)
+    _p = _f.cross(_t).normalized()                         # palm normal for a left hand
+    CALL["hand.L"] = hand_world_quat(rig, T_call, _f, _p)
+    # shaka: thumb (towards the ear) + little finger (towards the mouth) fully extended; the rest closed
+    CALL["thumb_a.L"] = thumb_rest_undo("a")
+    CALL["thumb_b.L"] = thumb_rest_undo("b")
+    CALL["pinky_a.L"] = finger_l("pinky", "a", 0.0)      # little finger straight, aiming at the mouth
+    CALL["pinky_b.L"] = finger_l("pinky", "b", 0.0)
+    for _fname in ("index", "middle", "ring"):
+        CALL[f"{_fname}_a.L"] = finger_l(_fname, "a", -1.45)
+        CALL[f"{_fname}_b.L"] = finger_l(_fname, "b", -1.60)
     log("call-me pose: elbow %s wrist %s" % ([round(v, 3) for v in E], [round(v, 3) for v in W]))
 
-    def call_pose(frame, yaw, pitch, roll, s, dz=0.0, sway=0.0):
+    def call_pose(frame, yaw, pitch, roll, s, dz=0.0, sway=0.0, wig=0.0):
         rots = {
             "spine": [(Z, yaw * 0.06), (X, 0.006 + abs(pitch) * 0.03)],
             "chest": [(Z, yaw * 0.10), (X, pitch * 0.10)],
@@ -673,28 +707,31 @@ def build_actions(rig):
         }
         ident = Quaternion((1, 0, 0, 0))
         override = {name: ident.slerp(q, s) for name, q in CALL.items()}
+        # wrist wiggle around the hand's palm axis: the handset tilts towards/away from the ear
+        override["hand.L"] = override["hand.L"] @ Quaternion((1, 0, 0), wig)
         apply_and_key(rig, frame, rots, hips_dz=dz, override=override)
 
-    # (frame, yaw, pitch, roll, s, dz, sway)  roll + = cabeza inclinada hacia su izquierda (la mano)
+    # (frame, yaw, pitch, roll, s, dz, sway, wig)  wig = meneo de muñeca ("ey, llamame")
     call_keys = [
-        (1, 0.000, 0.000, 0.000, 0.00, 0.000, 0.000),
-        (8, -0.015, 0.010, -0.008, 0.12, -0.001, 0.000),   # pequena anticipacion
-        (18, 0.050, -0.010, 0.060, 0.72, 0.000, 0.004),    # sube la mano hacia el oido
-        (26, 0.085, -0.030, 0.125, 0.97, 0.000, 0.006),    # postura de llamada
-        (34, 0.095, 0.020, 0.150, 1.00, -0.001, 0.006),    # cabeceo jugueton 1
-        (42, 0.090, -0.035, 0.135, 1.00, 0.001, 0.006),
-        (50, 0.095, 0.045, 0.155, 1.00, -0.002, 0.005),    # cabeceo 2
-        (58, 0.090, -0.020, 0.140, 1.00, 0.001, 0.005),
-        (66, 0.092, 0.030, 0.150, 1.00, -0.001, 0.005),
-        (76, 0.090, -0.015, 0.142, 1.00, 0.000, 0.005),    # sostiene
-        (84, 0.085, -0.025, 0.135, 1.00, 0.000, 0.004),
-        (94, 0.050, -0.005, 0.075, 0.62, 0.000, 0.002),    # baja la mano
-        (106, 0.015, 0.006, 0.022, 0.16, 0.000, 0.000),
-        (114, -0.006, 0.002, -0.006, 0.02, 0.000, 0.000),  # rebote minimo
-        (121, 0.000, 0.000, 0.000, 0.00, 0.000, 0.000),    # fin = inicio
+        (1, 0.000, 0.000, 0.000, 0.00, 0.000, 0.000, 0.00),
+        (8, -0.015, 0.010, -0.008, 0.12, -0.001, 0.000, -0.05),   # pequena anticipacion
+        (18, 0.050, -0.010, 0.060, 0.72, 0.000, 0.004, 0.06),     # sube la mano hacia el oido
+        (26, 0.085, -0.030, 0.110, 0.97, 0.000, 0.006, 0.05),     # postura de llamada
+        (33, 0.095, 0.015, 0.135, 1.00, -0.001, 0.006, 0.17),     # meneo 1: mano hacia la oreja
+        (40, 0.090, -0.025, 0.130, 1.00, 0.001, 0.006, -0.10),    # meneo 1: mano hacia fuera
+        (47, 0.095, 0.030, 0.150, 1.00, -0.002, 0.005, 0.18),     # meneo 2
+        (54, 0.090, -0.015, 0.135, 1.00, 0.001, 0.005, -0.10),
+        (61, 0.095, 0.025, 0.150, 1.00, -0.001, 0.005, 0.17),     # meneo 3
+        (68, 0.090, -0.015, 0.138, 1.00, 0.001, 0.005, -0.09),
+        (76, 0.090, 0.012, 0.145, 1.00, 0.000, 0.005, 0.13),      # ultimo meneo
+        (84, 0.085, -0.020, 0.132, 1.00, 0.000, 0.004, 0.00),     # sostiene
+        (94, 0.050, -0.005, 0.075, 0.62, 0.000, 0.002, -0.04),    # baja la mano
+        (106, 0.015, 0.006, 0.022, 0.16, 0.000, 0.000, 0.00),
+        (114, -0.006, 0.002, -0.006, 0.02, 0.000, 0.000, 0.00),   # rebote minimo
+        (121, 0.000, 0.000, 0.000, 0.00, 0.000, 0.000, 0.00),     # fin = inicio
     ]
-    for frame, yaw, pitch, roll, s, dz, sway in call_keys:
-        call_pose(frame, yaw, pitch, roll, s, dz=dz, sway=sway)
+    for frame, yaw, pitch, roll, s, dz, sway, wig in call_keys:
+        call_pose(frame, yaw, pitch, roll, s, dz=dz, sway=sway, wig=wig)
     finish_action(act, 1, 121)
 
     set_active_action(rig, "Idle")
@@ -1064,10 +1101,10 @@ def main():
     # CallMe (shaka at the ear): full body + close-up
     previews.append(render("ai_duck_callme.png", frame=49, action="CallMe"))
     cam_hold = (cam.location.copy(), cam.rotation_euler.copy())
-    cam.data.lens = 88.0
-    cam.location = Vector((0.44, -1.25, 1.00))
-    cam.rotation_euler = (Vector((0.09, -0.06, 0.80)) - cam.location).to_track_quat("-Z", "Y").to_euler()
-    previews.append(render("ai_duck_callme_closeup.png", frame=49, action="CallMe"))
+    cam.data.lens = 85.0
+    cam.location = Vector((0.52, -1.25, 1.02))
+    cam.rotation_euler = (Vector((0.10, -0.05, 0.84)) - cam.location).to_track_quat("-Z", "Y").to_euler()
+    previews.append(render("ai_duck_callme_closeup.png", frame=47, action="CallMe"))
     cam.location, cam.rotation_euler = cam_hold
     cam.data.lens = 58.0
     wave_prev = os.path.join(PREVIEW_DIR, "ai_duck_wave.png")
