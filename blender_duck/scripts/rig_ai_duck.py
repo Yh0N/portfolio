@@ -375,20 +375,63 @@ def chain_local_quats(rig, targets):
     return out, T
 
 
-def hand_world_quat(rig, T_parent, f, p):
-    """Local quaternion for hand.L that gives it an absolute world orientation:
-    fingers along f, palm normal along p (both world directions, rest = T-pose hand along +X)."""
-    f = Vector(f).normalized()
-    p0 = Vector(p)
-    p = (p0 - f * p0.dot(f)).normalized()
-    t = p.cross(f)  # thumb side
-    Qw = Matrix(((f.x, -p.x, t.x), (f.y, -p.y, t.y), (f.z, -p.z, t.z)))
-    R = rig.pose.bones["hand.L"].bone.matrix_local.to_3x3()
-    try:
-        Rt = bpy.types.Bone.MatrixFromAxisRoll(Vector((1, 0, 0)), 0.0).to_3x3()
-    except Exception:
-        Rt = Matrix(((0, -1, 0), (1, 0, 0), (0, 0, 1)))
-    return (R.inverted() @ T_parent.to_matrix().inverted() @ Qw @ Rt).to_quaternion()
+def hand_frame(fingers, thumb):
+    """Right-handed world rotation matrix for the left hand: local Y = fingers direction,
+    local X = thumb side, local Z = palm normal (X x Y).  det = +1."""
+    f = Vector(fingers).normalized()
+    t0 = Vector(thumb)
+    t = (t0 - f * t0.dot(f)).normalized()
+    x, y, z = t, f, t.cross(f).normalized()
+    return Matrix(((x.x, y.x, z.x), (x.y, y.y, z.y), (x.z, y.z, z.z)))
+
+
+def hand_world_quat(rig, M_base, fingers, thumb):
+    """Local quaternion for hand.L so its WORLD rotation equals hand_frame(fingers, thumb).
+    M_base = the hand's world rotation matrix BEFORE applying its own local rotation
+    (= pb.matrix.to_3x3() of hand.L when its local rotation is identity, with the arm posed).
+    Blender: world_rot = M_base @ q_local  =>  q_local = M_base^-1 @ target."""
+    Qw = hand_frame(fingers, thumb)
+    return (Matrix(M_base).inverted() @ Qw).to_quaternion()
+
+
+def _rotate_bone_world_delta(pb, delta3):
+    """Apply a world-space rotation delta3 (3x3) to a pose bone about its head, keeping its
+    world position:  new_world = delta @ old_world  =>  q_local' = M^-1 @ delta @ M @ q_local."""
+    bpy.context.view_layer.update()
+    M = pb.matrix.to_3x3().copy()
+    q_new = (M.inverted() @ delta3 @ M) @ pb.matrix_basis.to_3x3()
+    pb.rotation_quaternion = q_new.to_quaternion()
+    bpy.context.view_layer.update()
+
+
+def finger_curl_local(rig, fname, ang_a, ang_b, palm_world):
+    """Return local quaternions for fname_a.L / fname_b.L that curl the finger towards the
+    palm (world normal `palm_world`) by ang_a / ang_b radians, from the CURRENT pose."""
+    out = {}
+    palm = Vector(palm_world).normalized()
+    for part, ang in (("a", ang_a), ("b", ang_b)):
+        pb = rig.pose.bones[f"{fname}_{part}.L"]
+        bpy.context.view_layer.update()
+        M = pb.matrix.to_3x3().copy()
+        fdir = Vector(M.col[1][:]).normalized()
+        axis = fdir.cross(palm)
+        if axis.length < 1e-4:
+            out[f"{fname}_{part}.L"] = Quaternion((1, 0, 0, 0))
+            continue
+        axis.normalize()
+        delta = Matrix.Rotation(ang, 3, axis)
+        out[f"{fname}_{part}.L"] = ((M.inverted() @ delta @ M) @ pb.matrix_basis.to_3x3()).to_quaternion()
+    return out
+
+
+def bone_aim_local(rig, bone, world_dir):
+    """Local quaternion that aims a pose bone's +Y axis along world_dir (from current pose)."""
+    pb = rig.pose.bones[bone]
+    bpy.context.view_layer.update()
+    M = pb.matrix.to_3x3().copy()
+    cur = Vector(M.col[1][:]).normalized()
+    delta = cur.rotation_difference(Vector(world_dir).normalized()).to_matrix()
+    return ((M.inverted() @ delta @ M) @ pb.matrix_basis.to_3x3()).to_quaternion()
 
 
 def tpose_axis_quat(v_from, w_to):
@@ -587,9 +630,20 @@ def build_actions(rig):
     # relative to the straight T-pose (negative = curled towards the palm, 0 = straight).
     RELAX_CURL = {"index": (0.26, 0.325), "middle": (0.32, 0.40), "ring": (0.38, 0.475), "pinky": (0.46, 0.575)}
 
+    # Fingers (not thumbs) curl towards the palm around their local X axis; in the rest pose
+    # (which already includes the RELAX_CURL curvature) a negative net curl is a rotation of
+    # -(net) about local X for the left hand (local X is the lateral fan axis).
     def finger_l(f, part, net):
         rest = RELAX_CURL[f][0 if part == "a" else 1]
-        return Quaternion((0, 0, 1), net + rest)
+        return Quaternion((1, 0, 0), -(net + rest))
+
+    def thumb_l(part, quat_tpose=None):
+        """Thumb override: undo the small rest-pose relaxation, optionally pre-rotated by a
+        T-pose-space quaternion (only used for the straight-up finger-gun thumb)."""
+        undo = thumb_rest_undo(part)
+        if quat_tpose is None:
+            return undo
+        return undo @ quat_tpose
 
     def thumb_rest_undo(part):
         # cancels the slight thumb relaxation applied when baking the rest pose
@@ -597,33 +651,50 @@ def build_actions(rig):
 
     # ---------------- LOOK LEFT + NOD "yes, that one" + POINT with the left hand (5.5 s) ----------
     act = new_action(rig, "LeftNod")
-    # Left arm raised across the chest aiming to the LEFT OF THE SCREEN (the duck's own right).
-    # The relaxed hand stays aligned with the forearm (no wrist twist -> no candy-wrapper), so the
-    # whole cartoon glove is visible: palm towards the viewer, fingers pointing left and slightly up,
-    # like saying "look at that over there". Relative to the relaxed rest pose of the rig.
-    # "finger gun" pointing: arm crosses in front of the chest, hand oriented absolutely with the
-    # palm facing down/back (back of the glove towards the camera), index pointing to the LEFT OF
-    # THE SCREEN and slightly up, thumb sticking up, the other three fingers curled into the palm.
-    # The whole hand is tilted UP too (like a "bang!" finger gun): index and fist point up-left
-    # at ~40 deg above the horizontal, following the thumb. The arm stays well in front of the body.
-    POINT, T_point = chain_local_quats(rig, [
-        ("upper_arm.L", (0.16, -0.97, -0.14)),
-        ("forearm.L", (-0.72, -0.42, 0.55)),
-    ])
-    _f_gun = Vector((-0.72, -0.24, 0.65)).normalized()       # index direction: left and UP
-    _p_gun = Vector((0.05, 0.62, -0.55))                     # palm faces back/down, back of hand to camera
-    POINT["hand.L"] = hand_world_quat(rig, T_point, _f_gun, _p_gun)
-    POINT["index_a.L"] = finger_l("index", "a", 0.0)     # index perfectly straight
+    # "Finger gun" pointing to the LEFT OF THE SCREEN (the duck's own right): the arm crosses in
+    # front of the chest, the index finger points left and slightly UP, the thumb sticks UP, the
+    # other three fingers curl into a fist. Everything is solved LIVE from the posed matrices
+    # (base = hand world rotation before its own local rotation).
+    _E = Vector((0.16, -0.14, 0.70))                         # elbow (world)
+    _W = Vector((0.06, -0.185, 0.70))                        # wrist (world)
+    POINT, _T = chain_local_quats(rig, [("upper_arm.L", _E - Vector((0.115, -0.02, 0.655))),
+                                         ("forearm.L", _W - _E)])
+
+    def _live_hand_addon(POSE, hand_fingers, hand_thumb, curls, thumb_aim=None):
+        """Pose the arm on the rig temporarily, read the LIVE base matrix of hand.L, compute the
+        local hand/finger overrides from the posed matrices, then restore the pose."""
+        saved = {pb.name: (pb.rotation_quaternion.copy(), pb.location.copy()) for pb in rig.pose.bones}
+        for pb in rig.pose.bones:
+            if pb.name not in ("gaze_ctrl", "root"):
+                pb.rotation_mode = "QUATERNION"
+                pb.rotation_quaternion = Quaternion((1, 0, 0, 0))
+                pb.location = Vector((0, 0, 0))
+        rig.pose.bones["upper_arm.L"].rotation_quaternion = POSE["upper_arm.L"]
+        rig.pose.bones["forearm.L"].rotation_quaternion = POSE["forearm.L"]
+        bpy.context.view_layer.update()
+        mbase = rig.pose.bones["hand.L"].matrix.to_3x3().copy()
+        POSE["hand.L"] = hand_world_quat(rig, mbase, hand_fingers, hand_thumb)
+        rig.pose.bones["hand.L"].rotation_quaternion = POSE["hand.L"]
+        bpy.context.view_layer.update()
+        palm = Vector(rig.pose.bones["hand.L"].matrix.to_3x3().col[2][:]).normalized()
+        for fname, (ca, cb) in curls.items():
+            POSE.update(finger_curl_local(rig, fname, ca, cb, palm))
+        if thumb_aim is not None:
+            POSE["thumb_a.L"] = bone_aim_local(rig, "thumb_a.L", thumb_aim)
+            # the thumb tip bone continues in the same direction as the thumb base
+            rig.pose.bones["thumb_a.L"].rotation_quaternion = POSE["thumb_a.L"]
+            bpy.context.view_layer.update()
+            POSE["thumb_b.L"] = bone_aim_local(rig, "thumb_b.L", thumb_aim)
+        for n, (q, l) in saved.items():
+            rig.pose.bones[n].rotation_quaternion = q
+            rig.pose.bones[n].location = l
+        bpy.context.view_layer.update()
+
+    _live_hand_addon(POINT, (-0.72, -0.24, 0.65), (0.10, -0.35, 0.93),
+                     {"middle": (1.45, 1.55), "ring": (1.45, 1.55), "pinky": (1.45, 1.55)},
+                     thumb_aim=(0.05, -0.30, 0.95))
+    POINT["index_a.L"] = finger_l("index", "a", 0.0)          # index straight (undo rest curl)
     POINT["index_b.L"] = finger_l("index", "b", 0.0)
-    for _f in ("middle", "ring", "pinky"):               # curled into the palm (left hand: negative Z)
-        POINT[f"{_f}_a.L"] = finger_l(_f, "a", -1.45)
-        POINT[f"{_f}_b.L"] = finger_l(_f, "b", -1.60)
-    # thumb clearly sticking UP like a finger gun: rotate the thumb from its T-pose slant to "up"
-    _v_thumb = Vector(FINGERS_L["thumb"][2]) - Vector(FINGERS_L["thumb"][0])
-    # "hammer" of the finger gun: in the hand frame the thumb is cocked up/back, which lands
-    # clearly UP in world space (visible above the fist from the viewer's angle)
-    POINT["thumb_a.L"] = thumb_rest_undo("a") @ tpose_axis_quat(_v_thumb, (0.02, 0.78, 0.62))
-    POINT["thumb_b.L"] = thumb_rest_undo("b")
     log("pointing overrides:", sorted(POINT.keys()))
 
     def ack_pose(frame, yaw, pitch, roll, dz=0.0, sway=0.0, point=0.0):
@@ -635,15 +706,19 @@ def build_actions(rig):
             "upper_arm.R": [(X, -sway), (Y, -0.02)],
             "forearm.R": [(X, -0.015)],
         }
+        # arm + hand are absolute world-space poses for the pointing gesture (only the fingers
+        # blend in/out with `point`); blending a world-space quat from identity would rotate the
+        # hand around the wrong axis during the raise/lower transition
+        ABSOLUTE = ("upper_arm.L", "forearm.L", "hand.L")
         ident = Quaternion((1, 0, 0, 0))
-        override = {name: ident.slerp(q, point) for name, q in POINT.items()}
+        override = {name: (q if name in ABSOLUTE else ident.slerp(q, point)) for name, q in POINT.items()}
         apply_and_key(rig, frame, rots, hips_dz=dz, override=override)
 
     # (frame, yaw, pitch, roll, dz, sway, point)   yaw + = izquierda del pato, pitch + = abajo
     ack = [
         (1, 0.000, 0.000, 0.000, 0.000, 0.000, 0.00),    # neutro
         (6, -0.035, 0.022, -0.010, -0.001, 0.000, 0.00),  # pequena anticipacion
-        (14, 0.300, -0.020, 0.020, 0.000, 0.004, 0.22),   # gira hacia la izquierda y empieza a levantar el brazo
+        (14, 0.300, -0.020, 0.020, 0.000, 0.004, 0.22),   # gira hacia la izquierda y levanta el brazo
         (22, 0.560, -0.055, 0.045, 0.000, 0.008, 0.80),   # mira y senala a la izquierda
         (28, 0.600, -0.045, 0.052, 0.000, 0.008, 0.98),   # sostiene / descubre
         (34, 0.585, -0.035, 0.055, 0.000, 0.006, 1.00),
@@ -672,34 +747,27 @@ def build_actions(rig):
         ack_pose(frame, -yaw, pitch, -roll, dz=dz, sway=-sway, point=point)
     finish_action(act, 1, 133)
 
-    # ---------------- CALL ME: shaka hand (thumb + little finger) raised to the ear (5 s, one-shot) ---
+    # ---------------- CALL ME: phone handset beside the ear, shaka fingers (5 s, one-shot) --------
     act = new_action(rig, "CallMe")
     ub = rig.pose.bones["upper_arm.L"]
     fb0 = rig.pose.bones["forearm.L"]
     S = ub.bone.head_local.copy()
     L1 = (ub.bone.tail_local - ub.bone.head_local).length
     L2 = (fb0.bone.tail_local - fb0.bone.head_local).length
-    # wrist clearly OUTSIDE the sleeve cuff (never buried in the sleeve) and with air between the
-    # hand and the head/neck: the glove sits beside the cheek, not on it
-    W = Vector((0.268, -0.060, 0.800))
-    E = solve_elbow(S, W, L1, L2, (1.0, 0.42, -0.35))      # elbow out and down (holding a phone)
+    # wrist clearly OUTSIDE the sleeve cuff and with air between the hand and the head/neck
+    W = Vector((0.240, -0.085, 0.815))
+    E = solve_elbow(S, W, L1, L2, (1.0, 0.40, -0.20))      # elbow out (holding a phone)
     CALL, T_call = chain_local_quats(rig, [("upper_arm.L", E - S), ("forearm.L", W - E)])
-    # "phone handset" hand orientation beside the ear (NOT touching the head):
-    #   fingers/pinky aim inwards/down -> towards the MOUTH (clearly visible),
-    #   thumb side points up and inwards -> towards the EAR,
-    #   back of the glove faces the viewer.
-    _f = Vector((-0.74, -0.26, -0.62)).normalized()        # pinky / fingers direction
-    _t = Vector((-0.38, -0.22, 0.90)).normalized()         # thumb direction (in the hand frame)
-    _p = _f.cross(_t).normalized()                         # palm normal for a left hand
-    CALL["hand.L"] = hand_world_quat(rig, T_call, _f, _p)
-    # shaka: thumb (towards the ear) + little finger (towards the mouth) fully extended; the rest closed
-    CALL["thumb_a.L"] = thumb_rest_undo("a")
-    CALL["thumb_b.L"] = thumb_rest_undo("b")
-    CALL["pinky_a.L"] = finger_l("pinky", "a", 0.0)      # little finger straight, aiming at the mouth
+    # "phone handset": fingers/pinky aim down-inwards to the MOUTH, thumb side up-inwards to
+    # the EAR, back of the glove towards the viewer (palm faces the head)
+    # NOTE: the thumb rest direction is diagonal in the hand frame (toward the palm), so it is
+    # explicitly aimed along the hand's thumb side (up-left = toward the ear) instead of relying
+    # on its rest orientation (which pointed at the camera).
+    _live_hand_addon(CALL, (-0.45, -0.30, -0.84), (-0.60, -0.30, 0.74),
+                     {"index": (1.45, 1.55), "middle": (1.45, 1.55), "ring": (1.45, 1.55)},
+                     thumb_aim=(-0.55, -0.30, 0.78))
+    CALL["pinky_a.L"] = finger_l("pinky", "a", 0.0)          # little finger extended (towards the mouth)
     CALL["pinky_b.L"] = finger_l("pinky", "b", 0.0)
-    for _fname in ("index", "middle", "ring"):
-        CALL[f"{_fname}_a.L"] = finger_l(_fname, "a", -1.45)
-        CALL[f"{_fname}_b.L"] = finger_l(_fname, "b", -1.60)
     log("call-me pose: elbow %s wrist %s" % ([round(v, 3) for v in E], [round(v, 3) for v in W]))
 
     def call_pose(frame, yaw, pitch, roll, s, dz=0.0, sway=0.0, wig=0.0):
@@ -711,11 +779,20 @@ def build_actions(rig):
             "upper_arm.R": [(X, -sway), (Y, -0.025)],
             "forearm.R": [(X, -0.02)],
         }
+        # NOTE: the arm + hand of CALL are absolute world-space poses (the hand quat was solved
+        # against the FULL arm pose, not against the rest pose), so they are applied as they are
+        # (no slerp from identity, which would rotate the hand around the wrong axis while the
+        # arm is still raised). Only the fingers blend in with `s`.
+        ABSOLUTE = ("upper_arm.L", "forearm.L", "hand.L")
         ident = Quaternion((1, 0, 0, 0))
-        override = {name: ident.slerp(q, s) for name, q in CALL.items()}
-        # wrist wiggle around the hand's palm axis: the handset tilts towards/away from the ear
+        override = {}
+        for name, q in CALL.items():
+            override[name] = q if name in ABSOLUTE else ident.slerp(q, s)
+        # wrist wiggle: the handset tilts towards/away from the ear (small, post-multiplied in
+        # the hand's local frame so the rest of the arm is untouched)
         override["hand.L"] = override["hand.L"] @ Quaternion((1, 0, 0), wig)
         apply_and_key(rig, frame, rots, hips_dz=dz, override=override)
+        _ = CALL  # (kept for clarity: CALL holds absolute arm/hand + relative fingers)
 
     # (frame, yaw, pitch, roll, s, dz, sway, wig)  wig = meneo de muñeca ("ey, llamame")
     call_keys = [
